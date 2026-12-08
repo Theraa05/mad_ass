@@ -1,3 +1,8 @@
+// MYREPAIR_LOCATION_V1
+import '../widgets/report_location_widgets.dart';
+// MYREPAIR_SHARED_INTERACTIONS_V1
+import 'shared_report_interaction_screen.dart';
+
 import 'package:flutter/material.dart';
 
 import '../models/report.dart';
@@ -8,6 +13,8 @@ import '../widgets/common.dart';
 import '../widgets/report_tile.dart';
 import 'provide_more_information_screen.dart';
 import 'review_repair_screen.dart';
+
+import 'dart:typed_data';
 
 class ReporterReportDetailsScreen extends StatelessWidget {
   const ReporterReportDetailsScreen({super.key, required this.reportId});
@@ -66,6 +73,19 @@ class ReporterReportDetailsScreen extends StatelessWidget {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
             children: [
+              SavedReportLocation(reportId: report.id),
+              if (ReportStore.instance.usesSharedReports)
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          SharedReportInteractionScreen(reportId: report.id),
+                    ),
+                  ),
+                  icon: const Icon(Icons.forum_outlined),
+                  label: const Text('Messages and feedback'),
+                ),
+
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -185,8 +205,8 @@ class ReporterReportDetailsScreen extends StatelessWidget {
                       !feedback.stillNotWorking
                           ? 'Your feedback was submitted.'
                           : feedback.reviewedAt == null
-                              ? 'Your feedback is waiting for Coordinator review.'
-                              : 'Your feedback was reviewed by ${feedback.reviewedBy ?? 'the Coordinator'}.',
+                          ? 'Your feedback is waiting for Coordinator review.'
+                          : 'Your feedback was reviewed by ${feedback.reviewedBy ?? 'the Coordinator'}.',
                     ),
                   ),
               ],

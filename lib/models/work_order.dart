@@ -140,6 +140,7 @@ class RepairSubmission {
   final int number;
   final String repairNote;
   final Uint8List completionPhoto;
+  final String? completionPhotoPath;
   final bool equipmentTested;
   final String submittedBy;
   final DateTime submittedAt;
@@ -148,12 +149,12 @@ class RepairSubmission {
     required this.number,
     required this.repairNote,
     required Uint8List completionPhoto,
+    this.completionPhotoPath,
     required this.equipmentTested,
     required this.submittedBy,
     required this.submittedAt,
-  }) : completionPhoto = Uint8List.fromList(
-    completionPhoto,
-  ).asUnmodifiableView();
+  }) : completionPhoto =
+  Uint8List.fromList(completionPhoto).asUnmodifiableView();
 }
 
 enum InspectionDecision {
@@ -232,6 +233,7 @@ class WorkOrder {
   final List<RepairSubmission> submissions = [];
   final List<RepairInspection> inspections = [];
   final List<ScheduleChange> scheduleChanges = [];
+  final List<ReportTimelineEvent> progressUpdates = [];
 
   WorkOrder({
     required this.id,

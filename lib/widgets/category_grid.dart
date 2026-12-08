@@ -19,9 +19,7 @@ class CategoryGrid extends StatelessWidget {
       childAspectRatio: 1.05,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      children: [
-        for (var i = 0; i < repairCategories.length; i++) _tile(i),
-      ],
+      children: [for (var i = 0; i < repairCategories.length; i++) _tile(i)],
     );
   }
 
@@ -39,26 +37,30 @@ class CategoryGrid extends StatelessWidget {
       ),
       child: InkWell(
         customBorder: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14)),
+          borderRadius: BorderRadius.circular(14),
+        ),
         onTap: () => onSelected(i),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(cat.icon,
-                size: 28,
-                color: isSelected ? TarumtColors.primary : TarumtColors.accent),
+            Icon(
+              cat.icon,
+              size: 28,
+              color: isSelected ? TarumtColors.primary : TarumtColors.accent,
+            ),
             const SizedBox(height: 8),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Text(cat.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color:
-                        isSelected ? TarumtColors.primary : TarumtColors.ink,
-                  )),
+              child: Text(
+                cat.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: isSelected ? TarumtColors.primary : TarumtColors.ink,
+                ),
+              ),
             ),
           ],
         ),

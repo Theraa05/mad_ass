@@ -17,7 +17,12 @@ Future<void> pumpQueue(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  AuthService.signIn('management@tarc.edu.my');
+
+  AuthService.current = const AppUser(
+    'management@tarc.edu.my',
+    UserRole.management,
+  );
+
   await tester.pumpWidget(
     MaterialApp(
       theme: buildAppTheme(),
@@ -168,7 +173,7 @@ void main() {
       find.text('Wi-Fi drops every few minutes in the lab.'),
       findsOneWidget,
     );
-    expect(find.text('Update status'), findsOneWidget);
+    expect(find.text('Coordinator review'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('Incoming Requests'), findsOneWidget);

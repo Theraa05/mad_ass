@@ -16,21 +16,29 @@ class ScannerFrame extends StatelessWidget {
         color: const Color(0xFF0E1A2F),
         borderRadius: BorderRadius.circular(22),
       ),
-      child: Stack(alignment: Alignment.center, children: [
-        const Icon(Icons.qr_code_2_rounded,
-            size: 120, color: Color(0x33FFFFFF)),
-        SizedBox(
-          width: 200,
-          height: 200,
-          child: CustomPaint(painter: _CornerPainter()),
-        ),
-        Container(width: 180, height: 2, color: TarumtColors.accent),
-        const Positioned(
-          bottom: 16,
-          child: Text('Point the camera at the QR label',
-              style: TextStyle(color: Color(0xCCFFFFFF), fontSize: 12)),
-        ),
-      ]),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          const Icon(
+            Icons.qr_code_2_rounded,
+            size: 120,
+            color: Color(0x33FFFFFF),
+          ),
+          SizedBox(
+            width: 200,
+            height: 200,
+            child: CustomPaint(painter: _CornerPainter()),
+          ),
+          Container(width: 180, height: 2, color: TarumtColors.accent),
+          const Positioned(
+            bottom: 16,
+            child: Text(
+              'Point the camera at the QR label',
+              style: TextStyle(color: Color(0xCCFFFFFF), fontSize: 12),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -47,13 +55,33 @@ class _CornerPainter extends CustomPainter {
     final w = size.width;
     final h = size.height;
     canvas.drawPath(
-        Path()..moveTo(0, len)..lineTo(0, 0)..lineTo(len, 0), p);
+      Path()
+        ..moveTo(0, len)
+        ..lineTo(0, 0)
+        ..lineTo(len, 0),
+      p,
+    );
     canvas.drawPath(
-        Path()..moveTo(w - len, 0)..lineTo(w, 0)..lineTo(w, len), p);
+      Path()
+        ..moveTo(w - len, 0)
+        ..lineTo(w, 0)
+        ..lineTo(w, len),
+      p,
+    );
     canvas.drawPath(
-        Path()..moveTo(0, h - len)..lineTo(0, h)..lineTo(len, h), p);
+      Path()
+        ..moveTo(0, h - len)
+        ..lineTo(0, h)
+        ..lineTo(len, h),
+      p,
+    );
     canvas.drawPath(
-        Path()..moveTo(w - len, h)..lineTo(w, h)..lineTo(w, h - len), p);
+      Path()
+        ..moveTo(w - len, h)
+        ..lineTo(w, h)
+        ..lineTo(w, h - len),
+      p,
+    );
   }
 
   @override

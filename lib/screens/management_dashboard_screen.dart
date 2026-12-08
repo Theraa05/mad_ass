@@ -10,12 +10,9 @@ import '../widgets/common.dart';
 import 'management_schedule_screen.dart';
 import 'planned_maintenance_screen.dart';
 import 'verify_repairs_screen.dart';
+import '../widgets/auth_actions.dart';
 
-enum _QueueOrder {
-  oldest,
-  newest,
-  urgency,
-}
+enum _QueueOrder { oldest, newest, urgency }
 
 class ManagementDashboardScreen extends StatefulWidget {
   const ManagementDashboardScreen({super.key});
@@ -25,8 +22,7 @@ class ManagementDashboardScreen extends StatefulWidget {
       _ManagementDashboardScreenState();
 }
 
-class _ManagementDashboardScreenState
-    extends State<ManagementDashboardScreen> {
+class _ManagementDashboardScreenState extends State<ManagementDashboardScreen> {
   final _search = TextEditingController();
 
   ReportStatus? _status = ReportStatus.submitted;
@@ -39,15 +35,7 @@ class _ManagementDashboardScreenState
     super.dispose();
   }
 
-  void _signOut() {
-    AuthService.signOut();
-
-    Navigator.pushNamedAndRemoveUntil(
-      context,
-      AppRoutes.signIn,
-          (route) => false,
-    );
-  }
+  Future<void> _signOut() => signOutToLogin(context);
 
   void _openRepairFeedback(ReportStore store) {
     final pending = store.pendingRepairFeedbacks;
@@ -72,10 +60,7 @@ class _ManagementDashboardScreenState
   }
 
   bool _matchesSearch(Report report) {
-    final words = _search.text
-        .trim()
-        .toLowerCase()
-        .split(RegExp(r'\s+'));
+    final words = _search.text.trim().toLowerCase().split(RegExp(r'\s+'));
 
     final text = [
       report.id,
@@ -92,9 +77,7 @@ class _ManagementDashboardScreenState
 
   int _compare(Report a, Report b) {
     if (_order == _QueueOrder.urgency) {
-      final urgency = b.urgency.index.compareTo(
-        a.urgency.index,
-      );
+      final urgency = b.urgency.index.compareTo(a.urgency.index);
 
       if (urgency != 0) {
         return urgency;
@@ -105,21 +88,17 @@ class _ManagementDashboardScreenState
         ? b.createdAt.compareTo(a.createdAt)
         : a.createdAt.compareTo(b.createdAt);
 
-    return created != 0
-        ? created
-        : a.id.compareTo(b.id);
+    return created != 0 ? created : a.id.compareTo(b.id);
   }
 
   String get _orderHint {
     return switch (_order) {
-      _QueueOrder.oldest =>
-      'Earlier submissions appear first (FIFO).',
-      _QueueOrder.newest =>
-      'Most recent submissions appear first.',
+      _QueueOrder.oldest => 'Earlier submissions appear first (FIFO).',
+      _QueueOrder.newest => 'Most recent submissions appear first.',
       _QueueOrder.urgency =>
-      'Reporter urgency: High, Medium, Low. '
-          'Equal urgency uses FIFO. '
-          'Confirm the repair priority during review.',
+        'Reporter urgency: High, Medium, Low. '
+            'Equal urgency uses FIFO. '
+            'Confirm the repair priority during review.',
     };
   }
 
@@ -133,52 +112,37 @@ class _ManagementDashboardScreenState
           final all = store.all;
 
           final matching = all.where((report) {
-            return (_category.isEmpty ||
-                report.category == _category) &&
+            return (_category.isEmpty || report.category == _category) &&
                 _matchesSearch(report);
           }).toList();
 
           final shown = matching.where((report) {
-            return _status == null ||
-                report.status == _status;
-          }).toList()
-            ..sort(_compare);
+            return _status == null || report.status == _status;
+          }).toList()..sort(_compare);
 
           final categories = {
-            for (final category in repairCategories)
-              category.label,
-            for (final report in all)
-              report.category,
-          }.toList()
-            ..sort();
+            for (final category in repairCategories) category.label,
+            for (final report in all) report.category,
+          }.toList()..sort();
 
           int count(ReportStatus status) {
-            return all
-                .where((report) => report.status == status)
-                .length;
+            return all.where((report) => report.status == status).length;
           }
 
           int matchingCount(ReportStatus status) {
-            return matching
-                .where((report) => report.status == status)
-                .length;
+            return matching.where((report) => report.status == status).length;
           }
 
           return CustomScrollView(
-            key: const PageStorageKey(
-              'incoming-requests-scroll',
-            ),
+            key: const PageStorageKey('incoming-requests-scroll'),
             slivers: [
               SliverToBoxAdapter(
                 child: HeroHeader(
                   child: Center(
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        maxWidth: 1040,
-                      ),
+                      constraints: const BoxConstraints(maxWidth: 1040),
                       child: Column(
-                        crossAxisAlignment:
-                        CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
                             children: [
@@ -186,39 +150,28 @@ class _ManagementDashboardScreenState
                                 child: Wrap(
                                   spacing: 10,
                                   runSpacing: 8,
-                                  crossAxisAlignment:
-                                  WrapCrossAlignment.center,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
                                     const FittedBox(
                                       fit: BoxFit.scaleDown,
-                                      alignment:
-                                      Alignment.centerLeft,
-                                      child: Logo(
-                                        light: true,
-                                      ),
+                                      alignment: Alignment.centerLeft,
+                                      child: Logo(light: true),
                                     ),
                                     Container(
-                                      padding:
-                                      const EdgeInsets.symmetric(
+                                      padding: const EdgeInsets.symmetric(
                                         horizontal: 10,
                                         vertical: 5,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: const Color(
-                                          0x33FFFFFF,
-                                        ),
-                                        borderRadius:
-                                        BorderRadius.circular(
-                                          20,
-                                        ),
+                                        color: const Color(0x33FFFFFF),
+                                        borderRadius: BorderRadius.circular(20),
                                       ),
                                       child: const Text(
                                         'Coordinator',
                                         style: TextStyle(
                                           color: Colors.white,
                                           fontSize: 12,
-                                          fontWeight:
-                                          FontWeight.w700,
+                                          fontWeight: FontWeight.w700,
                                         ),
                                       ),
                                     ),
@@ -263,25 +216,19 @@ class _ManagementDashboardScreenState
                           FilledButton.icon(
                             style: FilledButton.styleFrom(
                               backgroundColor: Colors.white,
-                              foregroundColor:
-                              TarumtColors.primary,
-                              minimumSize:
-                              const Size.fromHeight(52),
+                              foregroundColor: TarumtColors.primary,
+                              minimumSize: const Size.fromHeight(52),
                             ),
                             onPressed: () {
                               Navigator.of(context).push<void>(
                                 MaterialPageRoute<void>(
                                   builder: (_) =>
-                                  const ManagementScheduleScreen(),
+                                      const ManagementScheduleScreen(),
                                 ),
                               );
                             },
-                            icon: const Icon(
-                              Icons.calendar_month_outlined,
-                            ),
-                            label: const Text(
-                              'View Repair Schedule',
-                            ),
+                            icon: const Icon(Icons.calendar_month_outlined),
+                            label: const Text('View Repair Schedule'),
                           ),
 
                           const SizedBox(height: 16),
@@ -290,25 +237,19 @@ class _ManagementDashboardScreenState
                           FilledButton.icon(
                             style: FilledButton.styleFrom(
                               backgroundColor: Colors.white,
-                              foregroundColor:
-                              TarumtColors.primary,
-                              minimumSize:
-                              const Size.fromHeight(52),
+                              foregroundColor: TarumtColors.primary,
+                              minimumSize: const Size.fromHeight(52),
                             ),
                             onPressed: () {
                               Navigator.of(context).push<void>(
                                 MaterialPageRoute<void>(
                                   builder: (_) =>
-                                  const PlannedMaintenanceScreen(),
+                                      const PlannedMaintenanceScreen(),
                                 ),
                               );
                             },
-                            icon: const Icon(
-                              Icons.build_circle_outlined,
-                            ),
-                            label: const Text(
-                              'Plan Maintenance',
-                            ),
+                            icon: const Icon(Icons.build_circle_outlined),
+                            label: const Text('Plan Maintenance'),
                           ),
 
                           const SizedBox(height: 16),
@@ -317,25 +258,20 @@ class _ManagementDashboardScreenState
                           FilledButton.icon(
                             style: FilledButton.styleFrom(
                               backgroundColor: Colors.white,
-                              foregroundColor:
-                              TarumtColors.primary,
-                              minimumSize:
-                              const Size.fromHeight(52),
+                              foregroundColor: TarumtColors.primary,
+                              minimumSize: const Size.fromHeight(52),
                             ),
                             onPressed: () {
                               Navigator.of(context).push<void>(
                                 MaterialPageRoute<void>(
-                                  builder: (_) =>
-                                  const VerifyRepairsScreen(),
+                                  builder: (_) => const VerifyRepairsScreen(),
                                 ),
                               );
                             },
-                            icon: const Icon(
-                              Icons.fact_check_outlined,
-                            ),
+                            icon: const Icon(Icons.fact_check_outlined),
                             label: Text(
                               'Verify Repairs '
-                                  '(${store.pendingVerifications.length})',
+                              '(${store.pendingVerifications.length})',
                             ),
                           ),
 
@@ -360,11 +296,9 @@ class _ManagementDashboardScreenState
 
                           LayoutBuilder(
                             builder: (context, constraints) {
-                              final compact =
-                                  constraints.maxWidth < 600;
+                              final compact = constraints.maxWidth < 600;
 
-                              final width =
-                                  (constraints.maxWidth - 24) / 4;
+                              final width = (constraints.maxWidth - 24) / 4;
 
                               final summaries = [
                                 _QueueSummary(
@@ -375,31 +309,23 @@ class _ManagementDashboardScreenState
                                   compact: compact,
                                 ),
                                 _QueueSummary(
-                                  value: count(
-                                    ReportStatus.submitted,
-                                  ),
+                                  value: count(ReportStatus.submitted),
                                   label: 'New requests',
-                                  icon:
-                                  Icons.fiber_new_outlined,
+                                  icon: Icons.fiber_new_outlined,
                                   color: TarumtColors.primary,
                                   compact: compact,
                                 ),
                                 _QueueSummary(
-                                  value: count(
-                                    ReportStatus.needsInfo,
-                                  ),
+                                  value: count(ReportStatus.needsInfo),
                                   label: 'Needs information',
-                                  icon: Icons
-                                      .question_answer_outlined,
+                                  icon: Icons.question_answer_outlined,
                                   color: TarumtColors.warning,
                                   compact: compact,
                                 ),
                                 _QueueSummary(
                                   value: all.where((report) {
-                                    return report.urgency ==
-                                        Urgency.high &&
-                                        report.status !=
-                                            ReportStatus.resolved;
+                                    return report.urgency == Urgency.high &&
+                                        report.status != ReportStatus.resolved;
                                   }).length,
                                   label: 'High urgency',
                                   icon: Icons.flag_outlined,
@@ -412,15 +338,11 @@ class _ManagementDashboardScreenState
                                 spacing: 8,
                                 runSpacing: 8,
                                 children: [
-                                  for (final summary
-                                  in summaries)
+                                  for (final summary in summaries)
                                     if (compact)
                                       summary
                                     else
-                                      SizedBox(
-                                        width: width,
-                                        child: summary,
-                                      ),
+                                      SizedBox(width: width, child: summary),
                                 ],
                               );
                             },
@@ -435,42 +357,32 @@ class _ManagementDashboardScreenState
               SliverToBoxAdapter(
                 child: _QueueWidth(
                   child: Column(
-                    crossAxisAlignment:
-                    CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const SizedBox(height: 22),
 
                       TextField(
-                        key: const ValueKey(
-                          'incoming-search',
-                        ),
+                        key: const ValueKey('incoming-search'),
                         controller: _search,
                         onChanged: (_) {
                           setState(() {});
                         },
-                        textInputAction:
-                        TextInputAction.search,
+                        textInputAction: TextInputAction.search,
                         decoration: InputDecoration(
                           labelText: 'Search requests',
                           hintText:
-                          'Report ID, equipment, '
+                              'Report ID, equipment, '
                               'location or reporter',
-                          prefixIcon: const Icon(
-                            Icons.search_rounded,
-                          ),
+                          prefixIcon: const Icon(Icons.search_rounded),
                           suffixIcon: _search.text.isEmpty
                               ? null
                               : IconButton(
-                            tooltip: 'Clear search',
-                            onPressed: () {
-                              setState(
-                                _search.clear,
-                              );
-                            },
-                            icon: const Icon(
-                              Icons.close_rounded,
-                            ),
-                          ),
+                                  tooltip: 'Clear search',
+                                  onPressed: () {
+                                    setState(_search.clear);
+                                  },
+                                  icon: const Icon(Icons.close_rounded),
+                                ),
                         ),
                       ),
 
@@ -481,20 +393,12 @@ class _ManagementDashboardScreenState
                         child: Row(
                           children: [
                             Padding(
-                              padding:
-                              const EdgeInsets.only(
-                                right: 8,
-                              ),
+                              padding: const EdgeInsets.only(right: 8),
                               child: ChoiceChip(
-                                key: const ValueKey(
-                                  'status-all',
-                                ),
-                                label: Text(
-                                  'All (${matching.length})',
-                                ),
+                                key: const ValueKey('status-all'),
+                                label: Text('All (${matching.length})'),
                                 selected: _status == null,
-                                selectedColor:
-                                TarumtColors.primaryTint,
+                                selectedColor: TarumtColors.primaryTint,
                                 onSelected: (_) {
                                   setState(() {
                                     _status = null;
@@ -514,22 +418,15 @@ class _ManagementDashboardScreenState
                               ReportStatus.resolved,
                             ])
                               Padding(
-                                padding:
-                                const EdgeInsets.only(
-                                  right: 8,
-                                ),
+                                padding: const EdgeInsets.only(right: 8),
                                 child: ChoiceChip(
-                                  key: ValueKey(
-                                    'status-${status.name}',
-                                  ),
+                                  key: ValueKey('status-${status.name}'),
                                   label: Text(
                                     '${_queueStatusLabel(status)} '
-                                        '(${matchingCount(status)})',
+                                    '(${matchingCount(status)})',
                                   ),
-                                  selected:
-                                  _status == status,
-                                  selectedColor:
-                                  status.tint,
+                                  selected: _status == status,
+                                  selectedColor: status.tint,
                                   onSelected: (_) {
                                     setState(() {
                                       _status = status;
@@ -545,22 +442,16 @@ class _ManagementDashboardScreenState
 
                       LayoutBuilder(
                         builder: (context, constraints) {
-                          final category =
-                          _QueueSelect<String>(
-                            fieldKey: const ValueKey(
-                              'incoming-category',
-                            ),
+                          final category = _QueueSelect<String>(
+                            fieldKey: const ValueKey('incoming-category'),
                             label: 'Category',
                             value: _category,
                             items: [
                               const DropdownMenuItem<String>(
                                 value: '',
-                                child: Text(
-                                  'All categories',
-                                ),
+                                child: Text('All categories'),
                               ),
-                              for (final category
-                              in categories)
+                              for (final category in categories)
                                 DropdownMenuItem<String>(
                                   value: category,
                                   child: Text(category),
@@ -573,31 +464,22 @@ class _ManagementDashboardScreenState
                             },
                           );
 
-                          final order =
-                          _QueueSelect<_QueueOrder>(
-                            fieldKey: const ValueKey(
-                              'incoming-order',
-                            ),
+                          final order = _QueueSelect<_QueueOrder>(
+                            fieldKey: const ValueKey('incoming-order'),
                             label: 'Queue order',
                             value: _order,
                             items: const [
                               DropdownMenuItem<_QueueOrder>(
                                 value: _QueueOrder.oldest,
-                                child: Text(
-                                  'Oldest first (FIFO)',
-                                ),
+                                child: Text('Oldest first (FIFO)'),
                               ),
                               DropdownMenuItem<_QueueOrder>(
                                 value: _QueueOrder.newest,
-                                child: Text(
-                                  'Newest first',
-                                ),
+                                child: Text('Newest first'),
                               ),
                               DropdownMenuItem<_QueueOrder>(
                                 value: _QueueOrder.urgency,
-                                child: Text(
-                                  'Reporter urgency first',
-                                ),
+                                child: Text('Reporter urgency first'),
                               ),
                             ],
                             onChanged: (value) {
@@ -611,9 +493,7 @@ class _ManagementDashboardScreenState
                             return Column(
                               children: [
                                 category,
-                                const SizedBox(
-                                  height: 12,
-                                ),
+                                const SizedBox(height: 12),
                                 order,
                               ],
                             );
@@ -621,15 +501,9 @@ class _ManagementDashboardScreenState
 
                           return Row(
                             children: [
-                              Expanded(
-                                child: category,
-                              ),
-                              const SizedBox(
-                                width: 12,
-                              ),
-                              Expanded(
-                                child: order,
-                              ),
+                              Expanded(child: category),
+                              const SizedBox(width: 12),
+                              Expanded(child: order),
                             ],
                           );
                         },
@@ -650,33 +524,24 @@ class _ManagementDashboardScreenState
                       SizedBox(
                         width: double.infinity,
                         child: Wrap(
-                          alignment:
-                          WrapAlignment.spaceBetween,
-                          crossAxisAlignment:
-                          WrapCrossAlignment.center,
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           spacing: 12,
                           runSpacing: 4,
                           children: [
                             Text(
                               '${shown.length} '
-                                  '${shown.length == 1 ? 'request' : 'requests'}',
-                              key: const ValueKey(
-                                'incoming-result-count',
-                              ),
+                              '${shown.length == 1 ? 'request' : 'requests'}',
+                              key: const ValueKey('incoming-result-count'),
                               style: const TextStyle(
                                 fontSize: 16,
-                                fontWeight:
-                                FontWeight.w800,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
                             TextButton(
-                              key: const ValueKey(
-                                'incoming-clear-filters',
-                              ),
+                              key: const ValueKey('incoming-clear-filters'),
                               onPressed: _clearFilters,
-                              child: const Text(
-                                'Clear filters',
-                              ),
+                              child: const Text('Clear filters'),
                             ),
                           ],
                         ),
@@ -693,12 +558,9 @@ class _ManagementDashboardScreenState
                   child: _QueueWidth(
                     child: AppCard(
                       child: Column(
-                        crossAxisAlignment:
-                        CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const IconBadge(
-                            Icons.inbox_outlined,
-                          ),
+                          const IconBadge(Icons.inbox_outlined),
                           const SizedBox(height: 12),
                           Text(
                             all.isEmpty
@@ -706,19 +568,18 @@ class _ManagementDashboardScreenState
                                 : 'No matching requests',
                             style: const TextStyle(
                               fontSize: 18,
-                              fontWeight:
-                              FontWeight.w700,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                           const SizedBox(height: 6),
                           Text(
                             all.isEmpty
                                 ? 'New campus reports '
-                                'will appear here.'
+                                      'will appear here.'
                                 : 'Try another search, '
-                                'category or status. '
-                                'Clear filters to '
-                                'see all reports.',
+                                      'category or status. '
+                                      'Clear filters to '
+                                      'see all reports.',
                           ),
                         ],
                       ),
@@ -727,38 +588,29 @@ class _ManagementDashboardScreenState
                 )
               else
                 SliverList(
-                  delegate: SliverChildBuilderDelegate(
-                        (context, index) {
-                      final report = shown[index];
+                  delegate: SliverChildBuilderDelegate((context, index) {
+                    final report = shown[index];
 
-                      return _QueueWidth(
-                        child: Padding(
-                          padding: const EdgeInsets.only(
-                            bottom: 12,
-                          ),
-                          child: _RequestCard(
-                            key: ValueKey(
-                              'request-${report.id}',
-                            ),
-                            report: report,
-                            onTap: () {
-                              Navigator.pushNamed(
-                                context,
-                                AppRoutes.manageReport,
-                                arguments: report.id,
-                              );
-                            },
-                          ),
+                    return _QueueWidth(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: _RequestCard(
+                          key: ValueKey('request-${report.id}'),
+                          report: report,
+                          onTap: () {
+                            Navigator.pushNamed(
+                              context,
+                              AppRoutes.manageReport,
+                              arguments: report.id,
+                            );
+                          },
                         ),
-                      );
-                    },
-                    childCount: shown.length,
-                  ),
+                      ),
+                    );
+                  }, childCount: shown.length),
                 ),
 
-              const SliverToBoxAdapter(
-                child: SizedBox(height: 28),
-              ),
+              const SliverToBoxAdapter(child: SizedBox(height: 28)),
             ],
           );
         },
@@ -778,21 +630,15 @@ String _queueStatusLabel(ReportStatus status) {
 class _QueueWidth extends StatelessWidget {
   final Widget child;
 
-  const _QueueWidth({
-    required this.child,
-  });
+  const _QueueWidth({required this.child});
 
   @override
   Widget build(BuildContext context) {
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          maxWidth: 1072,
-        ),
+        constraints: const BoxConstraints(maxWidth: 1072),
         child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 16,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: child,
         ),
       ),
@@ -821,16 +667,11 @@ class _QueueSummary extends StatelessWidget {
       return DecoratedBox(
         decoration: BoxDecoration(
           color: Colors.white,
-          border: Border.all(
-            color: TarumtColors.border,
-          ),
+          border: Border.all(color: TarumtColors.border),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 10,
-            vertical: 8,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           child: Text.rich(
             TextSpan(
               children: [
@@ -859,28 +700,17 @@ class _QueueSummary extends StatelessWidget {
     return AppCard(
       padding: const EdgeInsets.all(12),
       child: Column(
-        crossAxisAlignment:
-        CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            icon,
-            size: 20,
-            color: color,
-          ),
+          Icon(icon, size: 20, color: color),
           const SizedBox(height: 8),
           Text(
             '$value',
-            style: const TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.w800,
-            ),
+            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
           ),
           Text(
             label,
-            style: const TextStyle(
-              fontSize: 12,
-              color: TarumtColors.muted,
-            ),
+            style: const TextStyle(fontSize: 12, color: TarumtColors.muted),
           ),
         ],
       ),
@@ -906,9 +736,7 @@ class _QueueSelect<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InputDecorator(
-      decoration: InputDecoration(
-        labelText: label,
-      ),
+      decoration: InputDecoration(labelText: label),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<T>(
           key: fieldKey,
@@ -945,16 +773,11 @@ class _RequestCard extends StatelessWidget {
   final Report report;
   final VoidCallback onTap;
 
-  const _RequestCard({
-    super.key,
-    required this.report,
-    required this.onTap,
-  });
+  const _RequestCard({super.key, required this.report, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    final time = MaterialLocalizations.of(context)
-        .formatTimeOfDay(
+    final time = MaterialLocalizations.of(context).formatTimeOfDay(
       TimeOfDay.fromDateTime(report.createdAt),
       alwaysUse24HourFormat: true,
     );
@@ -972,14 +795,12 @@ class _RequestCard extends StatelessWidget {
         onTap: onTap,
         padding: const EdgeInsets.all(16),
         child: Column(
-          crossAxisAlignment:
-          CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Wrap(
               spacing: 12,
               runSpacing: 8,
-              crossAxisAlignment:
-              WrapCrossAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
                   report.id,
@@ -1001,10 +822,7 @@ class _RequestCard extends StatelessWidget {
 
             Row(
               children: [
-                IconBadge(
-                  report.icon,
-                  size: 36,
-                ),
+                IconBadge(report.icon, size: 36),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -1020,26 +838,17 @@ class _RequestCard extends StatelessWidget {
 
             const SizedBox(height: 12),
 
-            _RequestDetail(
-              Icons.location_on_outlined,
-              report.location,
-            ),
+            _RequestDetail(Icons.location_on_outlined, report.location),
 
             if (report.equipmentId.isNotEmpty)
-              _RequestDetail(
-                Icons.qr_code_rounded,
-                report.equipmentId,
-              ),
+              _RequestDetail(Icons.qr_code_rounded, report.equipmentId),
 
             _RequestDetail(
               Icons.schedule_rounded,
               'Submitted ${report.dateLabel} · $time',
             ),
 
-            _RequestDetail(
-              Icons.person_outline_rounded,
-              report.reporterEmail,
-            ),
+            _RequestDetail(Icons.person_outline_rounded, report.reporterEmail),
 
             const SizedBox(height: 6),
 
@@ -1053,27 +862,24 @@ class _RequestCard extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 'Priority: '
-                    '${report.coordinatorPriority!.label} · '
-                    '${report.estimatedMinutes} min estimate',
+                '${report.coordinatorPriority!.label} · '
+                '${report.estimatedMinutes} min estimate',
               ),
             ],
 
             if (report.workOrderId != null)
-              Text(
-                'Work order: ${report.workOrderId}',
-              ),
+              Text('Work order: ${report.workOrderId}'),
 
             const SizedBox(height: 12),
 
             Wrap(
               spacing: 16,
               runSpacing: 8,
-              crossAxisAlignment:
-              WrapCrossAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
                   'Reported urgency: '
-                      '${report.urgency.label}',
+                  '${report.urgency.label}',
                   style: TextStyle(
                     color: urgencyColor,
                     fontSize: 12,
@@ -1083,10 +889,7 @@ class _RequestCard extends StatelessWidget {
                 if (report.hasPhoto)
                   const Text(
                     'Photo attached',
-                    style: TextStyle(
-                      color: TarumtColors.muted,
-                      fontSize: 12,
-                    ),
+                    style: TextStyle(color: TarumtColors.muted, fontSize: 12),
                   ),
               ],
             ),
@@ -1104,10 +907,7 @@ class _RequestCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                Icon(
-                  Icons.chevron_right_rounded,
-                  color: TarumtColors.primary,
-                ),
+                Icon(Icons.chevron_right_rounded, color: TarumtColors.primary),
               ],
             ),
           ],
@@ -1121,34 +921,21 @@ class _RequestDetail extends StatelessWidget {
   final IconData icon;
   final String text;
 
-  const _RequestDetail(
-      this.icon,
-      this.text,
-      );
+  const _RequestDetail(this.icon, this.text);
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(
-        bottom: 5,
-      ),
+      padding: const EdgeInsets.only(bottom: 5),
       child: Row(
-        crossAxisAlignment:
-        CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            icon,
-            size: 16,
-            color: TarumtColors.muted,
-          ),
+          Icon(icon, size: 16, color: TarumtColors.muted),
           const SizedBox(width: 7),
           Expanded(
             child: Text(
               text,
-              style: const TextStyle(
-                fontSize: 12,
-                color: TarumtColors.muted,
-              ),
+              style: const TextStyle(fontSize: 12, color: TarumtColors.muted),
             ),
           ),
         ],

@@ -7,12 +7,12 @@ import '../services/auth_service.dart';
 import '../services/report_store.dart';
 import '../services/repair_scheduler.dart';
 import '../widgets/common.dart';
+import 'shared_assignment_screen.dart';
 
 String scheduleTime(BuildContext context, DateTime time) {
-  return MaterialLocalizations.of(context).formatTimeOfDay(
-    TimeOfDay.fromDateTime(time),
-    alwaysUse24HourFormat: true,
-  );
+  return MaterialLocalizations.of(
+    context,
+  ).formatTimeOfDay(TimeOfDay.fromDateTime(time), alwaysUse24HourFormat: true);
 }
 
 String blockLabel(BuildContext context, RepairBlock block) {
@@ -29,12 +29,10 @@ class AssignTechnicianScreen extends StatefulWidget {
   const AssignTechnicianScreen({super.key});
 
   @override
-  State<AssignTechnicianScreen> createState() =>
-      _AssignTechnicianScreenState();
+  State<AssignTechnicianScreen> createState() => _AssignTechnicianScreenState();
 }
 
-class _AssignTechnicianScreenState
-    extends State<AssignTechnicianScreen> {
+class _AssignTechnicianScreenState extends State<AssignTechnicianScreen> {
   final _store = ReportStore.instance;
   final Set<String> _selected = {};
 
@@ -75,9 +73,7 @@ class _AssignTechnicianScreenState
 
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _chooseDate() async {
@@ -87,11 +83,7 @@ class _AssignTechnicianScreenState
       context: context,
       initialDate: _date.isBefore(today) ? today : _date,
       firstDate: today,
-      lastDate: DateTime(
-        today.year,
-        today.month,
-        today.day + 30,
-      ),
+      lastDate: DateTime(today.year, today.month, today.day + 30),
     );
 
     if (chosen != null && mounted) {
@@ -107,18 +99,12 @@ class _AssignTechnicianScreenState
     }
 
     if (_technicianId == null) {
-      _error(
-        StateError(
-          'Select a technician by tapping their card first.',
-        ),
-      );
+      _error(StateError('Select a technician by tapping their card first.'));
       return;
     }
 
     if (_selected.isEmpty) {
-      _error(
-        StateError('Select at least one reviewed request.'),
-      );
+      _error(StateError('Select at least one reviewed request.'));
       return;
     }
 
@@ -135,8 +121,7 @@ class _AssignTechnicianScreenState
         fromDate: _date,
       );
 
-      final created =
-      await Navigator.of(context).push<List<WorkOrder>>(
+      final created = await Navigator.of(context).push<List<WorkOrder>>(
         MaterialPageRoute<List<WorkOrder>>(
           settings: RouteSettings(
             name: AppRoutes.repairSchedule,
@@ -146,15 +131,11 @@ class _AssignTechnicianScreenState
         ),
       );
 
-      if (created != null &&
-          created.isNotEmpty &&
-          mounted) {
+      if (created != null && created.isNotEmpty && mounted) {
         Navigator.pop(context, true);
       }
     } catch (error, stack) {
-      debugPrint(
-        'Preview Schedule failed: $error\n$stack',
-      );
+      debugPrint('Preview Schedule failed: $error\n$stack');
 
       if (mounted) {
         _error(error);
@@ -170,44 +151,36 @@ class _AssignTechnicianScreenState
 
   @override
   Widget build(BuildContext context) {
+    if (_store.usesSharedReports) {
+      return SharedAssignmentScreen(reportId: _reportId ?? '');
+    }
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Assign Technician'),
-      ),
+      appBar: AppBar(title: const Text('Assign Technician')),
       body: ListenableBuilder(
         listenable: _store,
         builder: (context, _) {
           if (AuthService.current?.role != UserRole.management) {
-            return const Center(
-              child: Text('Coordinator access is required.'),
-            );
+            return const Center(child: Text('Coordinator access is required.'));
           }
 
           final report = _store.byId(_reportId ?? '');
 
           if (report == null) {
-            return const Center(
-              child: Text('Report not found.'),
-            );
+            return const Center(child: Text('Report not found.'));
           }
 
-          final existing = _store.workOrderById(
-            report.workOrderId ?? '',
-          );
+          final existing = _store.workOrderById(report.workOrderId ?? '');
 
           // Display an existing assignment.
           if (existing != null) {
-            final technician = _store.technicianById(
-              existing.technicianId,
-            );
+            final technician = _store.technicianById(existing.technicianId);
 
             return ListView(
               padding: const EdgeInsets.all(16),
               children: [
                 AppCard(
                   child: Column(
-                    crossAxisAlignment:
-                    CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         existing.id,
@@ -217,32 +190,22 @@ class _AssignTechnicianScreenState
                         ),
                       ),
                       const SizedBox(height: 8),
-                      Text(
-                        'Linked report: ${existing.reportId}',
-                      ),
+                      Text('Linked report: ${existing.reportId}'),
                       Text(
                         'Technician: '
-                            '${technician?.name ?? existing.technicianId}',
+                        '${technician?.name ?? existing.technicianId}',
                       ),
-                      Text(
-                        'Location: ${report.location}',
-                      ),
-                      Text(
-                        'Priority: ${existing.priority.label}',
-                      ),
+                      Text('Location: ${report.location}'),
+                      Text('Priority: ${existing.priority.label}'),
                       Text(
                         'Estimated repair: '
-                            '${existing.estimatedMinutes} minutes',
+                        '${existing.estimatedMinutes} minutes',
                       ),
                       const Divider(),
                       for (final block in existing.blocks)
                         Padding(
-                          padding: const EdgeInsets.only(
-                            bottom: 8,
-                          ),
-                          child: Text(
-                            blockLabel(context, block),
-                          ),
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(blockLabel(context, block)),
                         ),
                     ],
                   ),
@@ -256,18 +219,13 @@ class _AssignTechnicianScreenState
             return const Center(
               child: Padding(
                 padding: EdgeInsets.all(24),
-                child: Text(
-                  'Save the review and finish clarification first.',
-                ),
+                child: Text('Save the review and finish clarification first.'),
               ),
             );
           }
 
           final matches = campusTechnicians
-              .where(
-                (technician) =>
-                technician.supports(report.category),
-          )
+              .where((technician) => technician.supports(report.category))
               .toList();
 
           matches.sort((a, b) {
@@ -275,14 +233,10 @@ class _AssignTechnicianScreenState
                 .openJobs(a.id)
                 .compareTo(_store.openJobs(b.id));
 
-            return workload != 0
-                ? workload
-                : a.name.compareTo(b.name);
+            return workload != 0 ? workload : a.name.compareTo(b.name);
           });
 
-          final technician = _store.technicianById(
-            _technicianId ?? '',
-          );
+          final technician = _store.technicianById(_technicianId ?? '');
 
           final ready = technician == null
               ? <Report>[]
@@ -291,21 +245,13 @@ class _AssignTechnicianScreenState
           return Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: 850,
-              ),
+              constraints: const BoxConstraints(maxWidth: 850),
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(
-                  16,
-                  4,
-                  16,
-                  28,
-                ),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
                 children: [
                   AppCard(
                     child: Column(
-                      crossAxisAlignment:
-                      CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           report.id,
@@ -315,16 +261,14 @@ class _AssignTechnicianScreenState
                           ),
                         ),
                         const SizedBox(height: 6),
-                        Text(
-                          '${report.category} · ${report.location}',
-                        ),
+                        Text('${report.category} · ${report.location}'),
                         Text(
                           'Priority: '
-                              '${report.coordinatorPriority?.label}',
+                          '${report.coordinatorPriority?.label}',
                         ),
                         Text(
                           'Estimated repair: '
-                              '${report.estimatedMinutes} minutes',
+                          '${report.estimatedMinutes} minutes',
                         ),
                       ],
                     ),
@@ -334,44 +278,33 @@ class _AssignTechnicianScreenState
 
                   if (matches.isEmpty)
                     const AppCard(
-                      child: Text(
-                        'No matching technician is available.',
-                      ),
+                      child: Text('No matching technician is available.'),
                     ),
 
-                  for (var index = 0;
-                  index < matches.length;
-                  index++)
+                  for (var index = 0; index < matches.length; index++)
                     Padding(
-                      padding: const EdgeInsets.only(
-                        bottom: 10,
-                      ),
+                      padding: const EdgeInsets.only(bottom: 10),
                       child: AppCard(
                         onTap: () {
-                          final selectedTechnician =
-                          matches[index];
+                          final selectedTechnician = matches[index];
 
                           setState(() {
-                            _technicianId =
-                                selectedTechnician.id;
+                            _technicianId = selectedTechnician.id;
 
                             final validIds = _store
-                                .readyForTechnician(
-                              selectedTechnician,
-                            )
+                                .readyForTechnician(selectedTechnician)
                                 .map((item) => item.id)
                                 .toSet();
 
                             _selected.removeWhere(
-                                  (id) => !validIds.contains(id),
+                              (id) => !validIds.contains(id),
                             );
 
                             _selected.add(report.id);
                           });
                         },
                         child: Row(
-                          crossAxisAlignment:
-                          CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Icon(
                               _technicianId == matches[index].id
@@ -381,24 +314,22 @@ class _AssignTechnicianScreenState
                             const SizedBox(width: 12),
                             Expanded(
                               child: Column(
-                                crossAxisAlignment:
-                                CrossAxisAlignment.start,
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
                                     matches[index].name,
                                     style: const TextStyle(
                                       fontSize: 18,
-                                      fontWeight:
-                                      FontWeight.w700,
+                                      fontWeight: FontWeight.w700,
                                     ),
                                   ),
                                   Text(
                                     '${_store.openJobs(matches[index].id)} '
-                                        'open jobs',
+                                    'open jobs',
                                   ),
                                   Text(
                                     'Specialty: '
-                                        '${matches[index].specialties.join(', ')}',
+                                    '${matches[index].specialties.join(', ')}',
                                   ),
                                   if (index == 0)
                                     const Text(
@@ -415,12 +346,8 @@ class _AssignTechnicianScreenState
                   const SectionTitle('Schedule from'),
 
                   OutlinedButton.icon(
-                    onPressed: _previewing
-                        ? null
-                        : _chooseDate,
-                    icon: const Icon(
-                      Icons.calendar_today_outlined,
-                    ),
+                    onPressed: _previewing ? null : _chooseDate,
+                    icon: const Icon(Icons.calendar_today_outlined),
                     label: Text(formatDate(_date)),
                   ),
 
@@ -428,64 +355,51 @@ class _AssignTechnicianScreenState
 
                   const Text(
                     'Weekdays 09:00–17:00; lunch 13:00–14:00. '
-                        'Busy or longer jobs can continue on the '
-                        'next working day.',
+                    'Busy or longer jobs can continue on the '
+                    'next working day.',
                   ),
 
                   if (technician != null) ...[
-                    const SectionTitle(
-                      'Requests to schedule',
-                    ),
+                    const SectionTitle('Requests to schedule'),
                     const Text(
                       'The current request is included. '
-                          'You can add other reviewed requests '
-                          'handled by this technician.',
+                      'You can add other reviewed requests '
+                      'handled by this technician.',
                     ),
                     const SizedBox(height: 8),
 
                     for (final item in ready)
                       CheckboxListTile(
                         value: _selected.contains(item.id),
-                        title: Text(
-                          '${item.id} · ${item.category}',
-                        ),
+                        title: Text('${item.id} · ${item.category}'),
                         subtitle: Text(
                           '${item.coordinatorPriority!.label} priority · '
-                              '${item.estimatedMinutes} min · '
-                              'Submitted ${item.dateLabel}',
+                          '${item.estimatedMinutes} min · '
+                          'Submitted ${item.dateLabel}',
                         ),
-                        controlAffinity:
-                        ListTileControlAffinity.leading,
+                        controlAffinity: ListTileControlAffinity.leading,
                         onChanged: item.id == report.id
                             ? null
                             : (selected) {
-                          setState(() {
-                            if (selected == true) {
-                              _selected.add(item.id);
-                            } else {
-                              _selected.remove(item.id);
-                            }
-                          });
-                        },
+                                setState(() {
+                                  if (selected == true) {
+                                    _selected.add(item.id);
+                                  } else {
+                                    _selected.remove(item.id);
+                                  }
+                                });
+                              },
                       ),
                   ],
 
                   const SizedBox(height: 22),
 
                   FilledButton.icon(
-                    key: const ValueKey(
-                      'preview-schedule',
-                    ),
-                    onPressed: _previewing
-                        ? null
-                        : _preview,
-                    icon: const Icon(
-                      Icons.schedule_rounded,
-                    ),
+                    key: const ValueKey('preview-schedule'),
+                    onPressed: _previewing ? null : _preview,
+                    icon: const Icon(Icons.schedule_rounded),
                     label: Text(
-                      _previewing
-                          ? 'Opening timetable…'
-                          : 'Preview Schedule',
+                      _previewing ? 'Opening timetable…' : 'Preview Schedule',
                     ),
                   ),
                 ],
@@ -506,12 +420,10 @@ class RepairScheduleScreen extends StatefulWidget {
   const RepairScheduleScreen({super.key});
 
   @override
-  State<RepairScheduleScreen> createState() =>
-      _RepairScheduleScreenState();
+  State<RepairScheduleScreen> createState() => _RepairScheduleScreenState();
 }
 
-class _RepairScheduleScreenState
-    extends State<RepairScheduleScreen> {
+class _RepairScheduleScreenState extends State<RepairScheduleScreen> {
   final _store = ReportStore.instance;
 
   AssignmentPlan? _plan;
@@ -538,9 +450,7 @@ class _RepairScheduleScreenState
   void _error(StateError error) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text(error.message)),
-      );
+      ..showSnackBar(SnackBar(content: Text(error.message)));
   }
 
   void _refresh() {
@@ -583,16 +493,14 @@ class _RepairScheduleScreenState
         context: context,
         builder: (dialogContext) {
           return AlertDialog(
-            title: const Text(
-              'Assignment confirmed',
-            ),
+            title: const Text('Assignment confirmed'),
             content: Text(
               created
                   .map(
                     (order) =>
-                '${order.id} created · '
-                    '${order.reportId} Assigned',
-              )
+                        '${order.id} created · '
+                        '${order.reportId} Assigned',
+                  )
                   .join('\n'),
             ),
             actions: [
@@ -624,79 +532,56 @@ class _RepairScheduleScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Repair Schedule'),
-      ),
+      appBar: AppBar(title: const Text('Repair Schedule')),
       body: ListenableBuilder(
         listenable: _store,
         builder: (context, _) {
           if (AuthService.current?.role != UserRole.management) {
-            return const Center(
-              child: Text('Coordinator access is required.'),
-            );
+            return const Center(child: Text('Coordinator access is required.'));
           }
 
           final plan = _plan;
 
           if (plan == null ||
               plan.assignments.isEmpty ||
-              plan.assignments.any(
-                    (assignment) => assignment.blocks.isEmpty,
-              )) {
-            return const Center(
-              child: Text('Schedule preview not found.'),
-            );
+              plan.assignments.any((assignment) => assignment.blocks.isEmpty)) {
+            return const Center(child: Text('Schedule preview not found.'));
           }
 
-          final technician = _store.technicianById(
-            plan.technicianId,
-          );
+          final technician = _store.technicianById(plan.technicianId);
 
           if (technician == null) {
-            return const Center(
-              child: Text('Technician not found.'),
-            );
+            return const Center(child: Text('Technician not found.'));
           }
 
           final now = DateTime.now();
 
           final expired = plan.assignments.any(
-                (assignment) => assignment.blocks.any(
-                  (block) => block.start.isBefore(now),
-            ),
+            (assignment) =>
+                assignment.blocks.any((block) => block.start.isBefore(now)),
           );
 
-          final stale =
-              plan.revision != _store.assignmentRevision ||
-                  expired;
+          final stale = plan.revision != _store.assignmentRevision || expired;
 
           final newRows = [
             for (final assignment in plan.assignments)
-              for (var index = 0;
-              index < assignment.blocks.length;
-              index++)
+              for (var index = 0; index < assignment.blocks.length; index++)
                 (
-                block: assignment.blocks[index],
-                reportId: assignment.reportId,
-                label:
-                '${assignment.reportId} · '
-                    '${assignment.priority.label} priority'
-                    '${assignment.blocks.length > 1 ? ' · Part ${index + 1}/${assignment.blocks.length}' : ''}',
-                confirmed: false,
+                  block: assignment.blocks[index],
+                  reportId: assignment.reportId,
+                  label:
+                      '${assignment.reportId} · '
+                      '${assignment.priority.label} priority'
+                      '${assignment.blocks.length > 1 ? ' · Part ${index + 1}/${assignment.blocks.length}' : ''}',
+                  confirmed: false,
                 ),
           ];
 
-          newRows.sort(
-                (a, b) => a.block.start.compareTo(b.block.start),
-          );
+          newRows.sort((a, b) => a.block.start.compareTo(b.block.start));
 
-          final firstDay = RepairScheduler.day(
-            newRows.first.block.start,
-          );
+          final firstDay = RepairScheduler.day(newRows.first.block.start);
 
-          final lastDay = RepairScheduler.day(
-            newRows.last.block.end,
-          );
+          final lastDay = RepairScheduler.day(newRows.last.block.end);
 
           final selectedReportIds = plan.assignments
               .map((assignment) => assignment.reportId)
@@ -705,50 +590,34 @@ class _RepairScheduleScreenState
           final rows = [
             ...newRows,
 
-            for (final order
-            in _store.ordersForTechnician(plan.technicianId))
-              if (order.isOpen &&
-                  !selectedReportIds.contains(order.reportId))
+            for (final order in _store.ordersForTechnician(plan.technicianId))
+              if (order.isOpen && !selectedReportIds.contains(order.reportId))
                 for (final block in order.blocks)
-                  if (!RepairScheduler.day(
-                    block.start,
-                  ).isBefore(firstDay) &&
-                      !RepairScheduler.day(
-                        block.start,
-                      ).isAfter(lastDay))
+                  if (!RepairScheduler.day(block.start).isBefore(firstDay) &&
+                      !RepairScheduler.day(block.start).isAfter(lastDay))
                     (
-                    block: block,
-                    reportId: order.reportId,
-                    label:
-                    '${order.id} · '
-                        '${order.isPreventive ? 'Preventive maintenance' : 'Confirmed repair'}\n'
-                        '${order.preventiveTask?.location ?? _store.byId(order.reportId)?.location ?? 'Location unavailable'}',
-                    confirmed: true,
+                      block: block,
+                      reportId: order.reportId,
+                      label:
+                          '${order.id} · '
+                          '${order.isPreventive ? 'Preventive maintenance' : 'Confirmed repair'}\n'
+                          '${order.preventiveTask?.location ?? _store.byId(order.reportId)?.location ?? 'Location unavailable'}',
+                      confirmed: true,
                     ),
           ];
 
-          rows.sort(
-                (a, b) => a.block.start.compareTo(b.block.start),
-          );
+          rows.sort((a, b) => a.block.start.compareTo(b.block.start));
 
           return Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: 850,
-              ),
+              constraints: const BoxConstraints(maxWidth: 850),
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(
-                  16,
-                  4,
-                  16,
-                  28,
-                ),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
                 children: [
                   AppCard(
                     child: Column(
-                      crossAxisAlignment:
-                      CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           technician.name,
@@ -759,16 +628,14 @@ class _RepairScheduleScreenState
                         ),
                         Text(
                           '${plan.assignments.length} '
-                              'requests to assign',
+                          'requests to assign',
                         ),
                         const SizedBox(height: 8),
                         const Text(
                           'High → Medium → Low. '
-                              'Equal priority uses submission time (FIFO).',
+                          'Equal priority uses submission time (FIFO).',
                         ),
-                        const Text(
-                          'Confirmed bookings stay reserved.',
-                        ),
+                        const Text('Confirmed bookings stay reserved.'),
                       ],
                     ),
                   ),
@@ -778,24 +645,19 @@ class _RepairScheduleScreenState
                     const AppCard(
                       child: Text(
                         'This preview changed or expired. '
-                            'Refresh before confirming.',
+                        'Refresh before confirming.',
                       ),
                     ),
                   ],
 
-                  const SectionTitle(
-                    'Proposed timetable',
-                  ),
+                  const SectionTitle('Proposed timetable'),
 
                   for (final row in rows)
                     Padding(
-                      padding: const EdgeInsets.only(
-                        bottom: 10,
-                      ),
+                      padding: const EdgeInsets.only(bottom: 10),
                       child: AppCard(
                         child: Column(
-                          crossAxisAlignment:
-                          CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               blockLabel(context, row.block),
@@ -805,13 +667,10 @@ class _RepairScheduleScreenState
                             ),
                             const SizedBox(height: 6),
                             Text(row.label),
-                            Text(
-                              _store.byId(row.reportId)?.location ??
-                                  '',
-                            ),
+                            Text(_store.byId(row.reportId)?.location ?? ''),
                             Text(
                               '${row.block.minutes} working minutes'
-                                  '${row.confirmed ? '' : ' · New slot'}',
+                              '${row.confirmed ? '' : ' · New slot'}',
                             ),
                           ],
                         ),
@@ -821,27 +680,17 @@ class _RepairScheduleScreenState
                   const SizedBox(height: 12),
 
                   OutlinedButton.icon(
-                    onPressed: _confirming
-                        ? null
-                        : _refresh,
+                    onPressed: _confirming ? null : _refresh,
                     icon: const Icon(Icons.refresh),
-                    label: const Text(
-                      'Refresh Preview',
-                    ),
+                    label: const Text('Refresh Preview'),
                   ),
 
                   const SizedBox(height: 12),
 
                   FilledButton.icon(
-                    onPressed: stale || _confirming
-                        ? null
-                        : _confirm,
-                    icon: const Icon(
-                      Icons.check_circle_outline,
-                    ),
-                    label: const Text(
-                      'Confirm Schedule & Assign',
-                    ),
+                    onPressed: stale || _confirming ? null : _confirm,
+                    icon: const Icon(Icons.check_circle_outline),
+                    label: const Text('Confirm Schedule & Assign'),
                   ),
                 ],
               ),

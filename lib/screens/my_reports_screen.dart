@@ -39,17 +39,23 @@ class MyReportsScreen extends StatelessWidget {
               const SizedBox(height: 14),
               if (mine.isEmpty)
                 const AppCard(
-                  child: Row(children: [
-                    IconBadge(Icons.inbox_outlined),
-                    SizedBox(width: 12),
-                    Expanded(child: Text('You have not sent any reports yet.')),
-                  ]),
+                  child: Row(
+                    children: [
+                      IconBadge(Icons.inbox_outlined),
+                      SizedBox(width: 12),
+                      Expanded(
+                        child: Text('You have not sent any reports yet.'),
+                      ),
+                    ],
+                  ),
                 ),
               for (final r in mine)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
-                  child:
-                      ReportTile(report: r, onTap: () => _showDetails(context, r)),
+                  child: ReportTile(
+                    report: r,
+                    onTap: () => _showDetails(context, r),
+                  ),
                 ),
             ],
           );

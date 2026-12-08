@@ -1,17 +1,19 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'technician_photo_picker.dart'
-if (dart.library.html) 'technician_photo_picker_web.dart';
 
 import '../models/work_order.dart';
+import '../routes.dart';
+import '../services/auth_service.dart';
 import '../services/report_store.dart';
+import 'technician_photo_picker.dart'
+    if (dart.library.html) 'technician_photo_picker_web.dart';
+import '../widgets/auth_actions.dart';
+import 'shared_technician_work_order_screen.dart';
+import 'shared_complete_repair_screen.dart';
 
 class TechnicianJobsScreen extends StatefulWidget {
-  const TechnicianJobsScreen({
-    super.key,
-    required this.technicianId,
-  });
+  const TechnicianJobsScreen({super.key, required this.technicianId});
 
   final String technicianId;
 
@@ -22,6 +24,7 @@ class TechnicianJobsScreen extends StatefulWidget {
 class _TechnicianJobsScreenState extends State<TechnicianJobsScreen> {
   final _store = ReportStore.instance;
   final _notes = <String, _TechnicianNotes>{};
+
   bool _plannedOnly = false;
 
   @override
@@ -33,6 +36,7 @@ class _TechnicianJobsScreenState extends State<TechnicianJobsScreen> {
         builder: (context, _) {
           final technician = _store.technicianById(widget.technicianId);
           final assigned = _store.ordersForTechnician(widget.technicianId);
+
           final jobs = assigned
               .where((job) => !_plannedOnly || job.isPreventive)
               .toList();
@@ -56,14 +60,18 @@ class _TechnicianJobsScreenState extends State<TechnicianJobsScreen> {
                         label: const Text('All Jobs'),
                         selected: !_plannedOnly,
                         onSelected: (_) {
-                          setState(() => _plannedOnly = false);
+                          setState(() {
+                            _plannedOnly = false;
+                          });
                         },
                       ),
                       ChoiceChip(
                         label: const Text('Preventive'),
                         selected: _plannedOnly,
                         onSelected: (_) {
-                          setState(() => _plannedOnly = true);
+                          setState(() {
+                            _plannedOnly = true;
+                          });
                         },
                       ),
                     ],
@@ -95,7 +103,8 @@ class _TechnicianJobsScreenState extends State<TechnicianJobsScreen> {
                             _scheduleLabel(context, job),
                             if (job.preventiveTask case final task?)
                               task.location
-                            else if (_store.byId(job.reportId) case final report?)
+                            else if (_store.byId(job.reportId)
+                                case final report?)
                               '${report.building}, Room ${report.room}',
                           ].join('\n'),
                         ),
@@ -113,14 +122,65 @@ class _TechnicianJobsScreenState extends State<TechnicianJobsScreen> {
   }
 
   Future<void> _openJob(WorkOrder job) async {
-    final notes = _notes.putIfAbsent(job.id, _TechnicianNotes.new);
+    if (_store.usesSharedReports) {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => SharedTechnicianWorkOrderScreen(
+            workOrderId: job.id,
+            onComplete: (currentJob) async {
+              final submitted = await Navigator.of(context).push<bool>(
+                MaterialPageRoute<bool>(
+                  builder: (_) =>
+                      SharedCompleteRepairScreen(workOrderId: currentJob.id),
+                ),
+              );
+
+              if (mounted && submitted == true) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Repair submitted for verification.'),
+                  ),
+                );
+              }
+            },
+          ),
+        ),
+      );
+
+      if (mounted) {
+        setState(() {});
+      }
+
+      return;
+    }
+
+    final notes = _notes.putIfAbsent(job.id, () {
+      final draft = _TechnicianNotes();
+
+      for (final update in job.progressUpdates) {
+        if (update.title == 'Work put on hold') {
+          draft.holdReason = update.detail;
+        } else if (update.title == 'Work resumed') {
+          draft.resumeNote = update.detail;
+        } else if (update.title == 'Repair overrun reported') {
+          draft.overrun = update.detail;
+        } else if (update.title.endsWith('updated repair progress')) {
+          draft.progress = update.detail;
+        }
+      }
+
+      return draft;
+    });
+
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => _TechnicianWorkOrderScreen(job: job, notes: notes),
       ),
     );
 
-    if (mounted) setState(() {});
+    if (mounted) {
+      setState(() {});
+    }
   }
 }
 
@@ -133,10 +193,7 @@ class _TechnicianNotes {
 }
 
 class _TechnicianWorkOrderScreen extends StatefulWidget {
-  const _TechnicianWorkOrderScreen({
-    required this.job,
-    required this.notes,
-  });
+  const _TechnicianWorkOrderScreen({required this.job, required this.notes});
 
   final WorkOrder job;
   final _TechnicianNotes notes;
@@ -160,10 +217,13 @@ class _TechnicianWorkOrderScreenState
       builder: (context, _) {
         final report = _store.byId(_job.reportId);
         final preventiveTask = _job.preventiveTask;
-        final location = preventiveTask?.location ??
+
+        final location =
+            preventiveTask?.location ??
             (report == null
                 ? 'Location unavailable'
                 : '${report.building}, Room ${report.room}');
+
         final submission = _job.latestSubmission;
 
         return Scaffold(
@@ -216,14 +276,28 @@ class _TechnicianWorkOrderScreenState
                   if (_job.status == WorkOrderStatus.inProgress)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
-                      child: TextFormField(
-                        initialValue: _notes.progress,
-                        maxLines: 3,
-                        onChanged: (value) => _notes.progress = value,
-                        decoration: const InputDecoration(
-                          labelText: 'Progress Note',
-                          border: OutlineInputBorder(),
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextFormField(
+                            initialValue: _notes.progress,
+                            maxLines: 3,
+                            maxLength: 1000,
+                            onChanged: (value) {
+                              _notes.progress = value;
+                            },
+                            decoration: const InputDecoration(
+                              labelText: 'Progress Note',
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          FilledButton.icon(
+                            onPressed: _saveProgress,
+                            icon: const Icon(Icons.save_outlined),
+                            label: const Text('Save Progress'),
+                          ),
+                        ],
                       ),
                     ),
                   if (_job.status == WorkOrderStatus.onHold)
@@ -260,7 +334,7 @@ class _TechnicianWorkOrderScreenState
                         fit: BoxFit.contain,
                         semanticLabel: 'Completion photo',
                         errorBuilder: (_, _, _) =>
-                        const Text('Photo preview unavailable.'),
+                            const Text('Photo preview unavailable.'),
                       ),
                     ),
                     Text(
@@ -284,11 +358,9 @@ class _TechnicianWorkOrderScreenState
     switch (_job.status) {
       case WorkOrderStatus.assigned:
         return [
-          FilledButton(
-            onPressed: _startWork,
-            child: const Text('Start Work'),
-          ),
+          FilledButton(onPressed: _startWork, child: const Text('Start Work')),
         ];
+
       case WorkOrderStatus.inProgress:
         return [
           FilledButton(
@@ -304,6 +376,7 @@ class _TechnicianWorkOrderScreenState
             child: const Text('Report Overrun'),
           ),
         ];
+
       case WorkOrderStatus.onHold:
         return [
           FilledButton(
@@ -311,6 +384,7 @@ class _TechnicianWorkOrderScreenState
             child: const Text('Resume Work'),
           ),
         ];
+
       case WorkOrderStatus.returnedForRework:
         return [
           FilledButton(
@@ -318,6 +392,7 @@ class _TechnicianWorkOrderScreenState
             child: const Text('Continue Repair'),
           ),
         ];
+
       case WorkOrderStatus.pendingVerification:
       case WorkOrderStatus.resolved:
         return [
@@ -329,6 +404,22 @@ class _TechnicianWorkOrderScreenState
     }
   }
 
+  void _saveProgress() {
+    try {
+      _store.saveProgressNote(workOrderId: _job.id, note: _notes.progress);
+
+      _showMessage(
+        _job.isPreventive
+            ? 'Progress note saved.'
+            : 'Progress update shared with the reporter.',
+      );
+    } on StateError catch (error) {
+      _showMessage(error.message);
+    } on ArgumentError catch (error) {
+      _showMessage('${error.message}');
+    }
+  }
+
   void _startWork() {
     try {
       _store.startWorkOrder(_job.id);
@@ -337,59 +428,67 @@ class _TechnicianWorkOrderScreenState
     }
   }
 
-  Future<void> _putOnHold() async {
-    final reason = await _askForText(
-      context,
-      title: 'Put On Hold',
-      label: 'Delay reason',
-      button: 'Confirm Hold',
-    );
-    if (!mounted || reason == null ||
-        _job.status != WorkOrderStatus.inProgress) {
-      return;
-    }
+  Future<void> _putOnHold() => _saveWorkChange(
+    title: 'Put On Hold',
+    label: 'Delay reason',
+    button: 'Confirm Hold',
+    nextStatus: WorkOrderStatus.onHold,
+  );
 
-    setState(() {
-      _notes.holdReason = reason;
-      _job.status = WorkOrderStatus.onHold;
-    });
-  }
+  Future<void> _resumeWork() => _saveWorkChange(
+    title: 'Resume Work',
+    label: 'Resume note',
+    button: 'Resume Work',
+    nextStatus: WorkOrderStatus.inProgress,
+  );
 
-  Future<void> _resumeWork() async {
+  Future<void> _reportOverrun() => _saveWorkChange(
+    title: 'Report Overrun',
+    label: 'Reason and extra time needed',
+    button: 'Save Overrun Note',
+  );
+
+  Future<void> _saveWorkChange({
+    required String title,
+    required String label,
+    required String button,
+    WorkOrderStatus? nextStatus,
+  }) async {
     final note = await _askForText(
       context,
-      title: 'Resume Work',
-      label: 'Resume note',
-      button: 'Resume Work',
+      title: title,
+      label: label,
+      button: button,
     );
-    if (!mounted || note == null || _job.status != WorkOrderStatus.onHold) {
-      return;
-    }
 
-    setState(() {
-      _notes.resumeNote = note;
-      _job.status = WorkOrderStatus.inProgress;
-    });
-  }
-
-  Future<void> _reportOverrun() async {
-    final note = await _askForText(
-      context,
-      title: 'Report Overrun',
-      label: 'Reason and extra time needed',
-      button: 'Save Overrun Note',
-    );
     if (!mounted || note == null) return;
 
-    setState(() => _notes.overrun = note);
-    _showMessage('Overrun note saved for this session.');
+    try {
+      _store.saveTechnicianStateChange(
+        workOrderId: _job.id,
+        note: note,
+        nextStatus: nextStatus,
+      );
+
+      setState(() {
+        if (nextStatus == WorkOrderStatus.onHold) {
+          _notes.holdReason = note;
+        } else if (nextStatus == WorkOrderStatus.inProgress) {
+          _notes.resumeNote = note;
+        } else {
+          _notes.overrun = note;
+        }
+      });
+    } on StateError catch (error) {
+      _showMessage(error.message);
+    } on ArgumentError catch (error) {
+      _showMessage('${error.message}');
+    }
   }
 
   Future<void> _completeRepair() async {
     final submitted = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (_) => _CompleteRepairScreen(job: _job),
-      ),
+      MaterialPageRoute<bool>(builder: (_) => _CompleteRepairScreen(job: _job)),
     );
 
     if (mounted && submitted == true) {
@@ -398,9 +497,10 @@ class _TechnicianWorkOrderScreenState
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 }
 
@@ -418,8 +518,10 @@ class _CompleteRepairScreenState extends State<_CompleteRepairScreen> {
   final _repairNote = TextEditingController();
 
   Uint8List? _photo;
+
   bool _equipmentTested = false;
   bool _pickingPhoto = false;
+  bool _photoReady = false;
 
   @override
   void dispose() {
@@ -427,8 +529,26 @@ class _CompleteRepairScreenState extends State<_CompleteRepairScreen> {
     super.dispose();
   }
 
+  void _markPhotoReady(bool ready, Uint8List photo) {
+    if (!identical(_photo, photo) || _photoReady == ready) {
+      return;
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !identical(_photo, photo) || _photoReady == ready) {
+        return;
+      }
+
+      setState(() {
+        _photoReady = ready;
+      });
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    final photo = _photo;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Complete Repair')),
       body: Center(
@@ -452,37 +572,72 @@ class _CompleteRepairScreenState extends State<_CompleteRepairScreen> {
                     labelText: 'Repair Note',
                     border: OutlineInputBorder(),
                   ),
-                  validator: (value) => (value ?? '').trim().isEmpty
-                      ? 'Enter a repair note.'
-                      : null,
+                  validator: (value) {
+                    if ((value ?? '').trim().isEmpty) {
+                      return 'Enter a repair note.';
+                    }
+
+                    return null;
+                  },
                 ),
                 OutlinedButton.icon(
                   onPressed: _pickingPhoto ? null : _pickPhoto,
                   icon: const Icon(Icons.photo_outlined),
                   label: Text(
-                    _photo == null
+                    _pickingPhoto
+                        ? 'Checking Photo...'
+                        : photo == null
                         ? 'Upload Completion Photo'
                         : 'Replace Completion Photo',
                   ),
                 ),
-                if (_photo != null)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Text('JPG or PNG · maximum 5 MB'),
+                ),
+                if (photo != null)
                   Image.memory(
-                    _photo!,
+                    photo,
                     height: 180,
                     fit: BoxFit.contain,
                     semanticLabel: 'Selected completion photo',
+                    frameBuilder:
+                        (context, child, frame, wasSynchronouslyLoaded) {
+                          if (frame != null || wasSynchronouslyLoaded) {
+                            _markPhotoReady(true, photo);
+                            return child;
+                          }
+
+                          return const SizedBox(
+                            height: 180,
+                            child: Center(child: CircularProgressIndicator()),
+                          );
+                        },
+                    errorBuilder: (context, error, stackTrace) {
+                      _markPhotoReady(false, photo);
+
+                      return const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Text(
+                          'This photo cannot be displayed. '
+                          'Please replace it with another JPG or PNG.',
+                        ),
+                      );
+                    },
                   ),
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Equipment tested'),
                   value: _equipmentTested,
                   onChanged: (value) {
-                    setState(() => _equipmentTested = value ?? false);
+                    setState(() {
+                      _equipmentTested = value ?? false;
+                    });
                   },
                 ),
                 const SizedBox(height: 12),
                 FilledButton(
-                  onPressed: _pickingPhoto ? null : _submit,
+                  onPressed: _pickingPhoto || !_photoReady ? null : _submit,
                   child: const Text('Submit for Verification'),
                 ),
               ],
@@ -494,28 +649,55 @@ class _CompleteRepairScreenState extends State<_CompleteRepairScreen> {
   }
 
   Future<void> _pickPhoto() async {
-    setState(() => _pickingPhoto = true);
+    if (_pickingPhoto) return;
+
+    setState(() {
+      _pickingPhoto = true;
+    });
 
     try {
       final bytes = await pickTechnicianPhoto();
+
       if (!mounted || bytes == null) return;
 
-      setState(() => _photo = bytes);
+      setState(() {
+        _photo = bytes;
+        _photoReady = false;
+      });
+    } on FormatException catch (error) {
+      if (mounted) {
+        _showMessage(error.message);
+      }
     } on UnsupportedError catch (error) {
-      if (mounted) _showMessage('${error.message}');
+      if (mounted) {
+        _showMessage('${error.message}');
+      }
     } catch (_) {
-      if (mounted) _showMessage('Could not open the photo.');
+      if (mounted) {
+        _showMessage('Could not open the photo. Choose another JPG or PNG.');
+      }
     } finally {
-      if (mounted) setState(() => _pickingPhoto = false);
+      if (mounted) {
+        setState(() {
+          _pickingPhoto = false;
+        });
+      }
     }
   }
 
   void _submit() {
+    if (_pickingPhoto) return;
     if (!_formKey.currentState!.validate()) return;
 
     final photo = _photo;
+
     if (photo == null || photo.isEmpty) {
       _showMessage('Select a completion photo.');
+      return;
+    }
+
+    if (!_photoReady) {
+      _showMessage('Wait for the photo to display or select a replacement.');
       return;
     }
 
@@ -531,6 +713,7 @@ class _CompleteRepairScreenState extends State<_CompleteRepairScreen> {
         completionPhoto: photo,
         equipmentTested: _equipmentTested,
       );
+
       Navigator.of(context).pop(true);
     } on StateError catch (error) {
       _showMessage(error.message);
@@ -540,9 +723,10 @@ class _CompleteRepairScreenState extends State<_CompleteRepairScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 }
 
@@ -572,11 +756,11 @@ class _InfoCard extends StatelessWidget {
 }
 
 Future<String?> _askForText(
-    BuildContext context, {
-      required String title,
-      required String label,
-      required String button,
-    }) {
+  BuildContext context, {
+  required String title,
+  required String label,
+  required String button,
+}) {
   final formKey = GlobalKey<FormState>();
   var text = '';
 
@@ -589,15 +773,24 @@ Future<String?> _askForText(
         child: TextFormField(
           autofocus: true,
           maxLines: 3,
-          onChanged: (value) => text = value.trim(),
-          validator: (value) =>
-          (value ?? '').trim().isEmpty ? 'Enter a value.' : null,
+          onChanged: (value) {
+            text = value.trim();
+          },
+          validator: (value) {
+            if ((value ?? '').trim().isEmpty) {
+              return 'Enter a value.';
+            }
+
+            return null;
+          },
           decoration: InputDecoration(labelText: label),
         ),
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(),
+          onPressed: () {
+            Navigator.of(dialogContext).pop();
+          },
           child: const Text('Cancel'),
         ),
         FilledButton(
@@ -614,15 +807,21 @@ Future<String?> _askForText(
 }
 
 String _scheduleLabel(BuildContext context, WorkOrder job) {
-  if (job.blocks.isEmpty) return 'No time slot scheduled.';
+  if (job.blocks.isEmpty) {
+    return 'No time slot scheduled.';
+  }
 
   final localizations = MaterialLocalizations.of(context);
-  return job.blocks.map((block) {
-    final date = localizations.formatShortDate(block.start);
-    final start = TimeOfDay.fromDateTime(block.start).format(context);
-    final end = TimeOfDay.fromDateTime(block.end).format(context);
-    return '$date · $start – $end';
-  }).join('\n');
+
+  return job.blocks
+      .map((block) {
+        final date = localizations.formatShortDate(block.start);
+        final start = TimeOfDay.fromDateTime(block.start).format(context);
+        final end = TimeOfDay.fromDateTime(block.end).format(context);
+
+        return '$date · $start – $end';
+      })
+      .join('\n');
 }
 
 String _statusLabel(WorkOrderStatus status) => switch (status) {
@@ -647,9 +846,12 @@ class _TechnicianHeader extends StatelessWidget implements PreferredSizeWidget {
   @override
   Size get preferredSize => const Size.fromHeight(156);
 
+  Future<void> _signOut(BuildContext context) => signOutToLogin(context);
+
   @override
   Widget build(BuildContext context) {
     final blue = Theme.of(context).colorScheme.primary;
+
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
       child: DecoratedBox(
@@ -660,17 +862,17 @@ class _TechnicianHeader extends StatelessWidget implements PreferredSizeWidget {
           bottom: false,
           child: SizedBox(
             height: preferredSize.height,
-            child: const Padding(
-              padding: EdgeInsets.fromLTRB(24, 16, 24, 22),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 22),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.build, color: Colors.white, size: 20),
-                      SizedBox(width: 10),
-                      Text(
+                      const Icon(Icons.build, color: Colors.white, size: 20),
+                      const SizedBox(width: 10),
+                      const Text(
                         'MYREPAIR',
                         style: TextStyle(
                           color: Colors.white,
@@ -678,9 +880,18 @@ class _TechnicianHeader extends StatelessWidget implements PreferredSizeWidget {
                           fontWeight: FontWeight.bold,
                         ),
                       ),
+                      const Spacer(),
+                      IconButton(
+                        tooltip: 'Sign out',
+                        onPressed: () => _signOut(context),
+                        icon: const Icon(
+                          Icons.logout_rounded,
+                          color: Colors.white,
+                        ),
+                      ),
                     ],
                   ),
-                  Text(
+                  const Text(
                     'My Assigned Jobs',
                     style: TextStyle(
                       color: Colors.white,

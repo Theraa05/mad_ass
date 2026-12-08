@@ -1,12 +1,54 @@
+// MYREPAIR_AUTOSAVE_V1
+import 'report_photo_service.dart';
+// MYREPAIR_LOCATION_V1
+import 'report_location.dart';
+// MYREPAIR_PREVENTIVE_V1
+// MYREPAIR_SHARED_INTERACTIONS_V1
+import 'report_interaction_service.dart';
+
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../models/report.dart';
 import '../models/work_order.dart';
 import 'auth_service.dart';
 import 'repair_scheduler.dart';
+
 import 'dart:typed_data';
 
+import 'report_persistence.dart';
+import 'report_submission_service.dart';
+import 'shared_reports.dart';
+import 'shared_work_orders.dart';
+import 'work_order_service.dart';
+import 'report_review_service.dart';
+import 'technician_progress_service.dart';
+import 'repair_completion_service.dart';
+import 'repair_inspection_service.dart';
+
 class ReportDraft {
+  String autosaveImpact = '';
+  Urgency autosaveUrgency = Urgency.medium;
+  ReportPhoto? autosavePhoto;
+
+    // MYREPAIR_DRAFT_MODEL_LOCATION_V1
+  ReportLocation? _reportLocation;
+  void Function()? onLocationChanged;
+
+  ReportLocation? get reportLocation => _reportLocation;
+
+  set reportLocation(ReportLocation? value) {
+    if (identical(_reportLocation, value)) return;
+    _reportLocation = value;
+    onLocationChanged?.call();
+  }
+
+  Object? locationCaptureToken;
+  bool get locationLoading => locationCaptureToken != null;
+
+  ReportSubmissionRequest? pendingSubmission;
+
   String category = 'Air Conditioning';
   String building = 'Block D';
   String room = '203H';
@@ -15,11 +57,67 @@ class ReportDraft {
 }
 
 class ReportStore extends ChangeNotifier {
+  Future<Map<String, dynamic>> saveSharedReportInteraction(
+    ReportInteractionRequest request,
+  ) async {
+    final saved = await ReportInteractionService.save(request);
+    sharedReports.acceptSavedReview(saved.row);
+    unawaited(refreshSharedData());
+    return saved.row;
+  }
+
+  Future<WorkOrder> saveSharedRepairInspection(
+    RepairInspectionRequest request,
+  ) async {
+    final saved = await RepairInspectionService.save(request);
+
+    sharedWorkOrders.acceptRows([saved.orderRow]);
+    if (saved.reportRow.isNotEmpty)
+      sharedReports.acceptSavedReview(saved.reportRow);
+
+    unawaited(refreshSharedData());
+
+    return saved.order;
+  }
+
+  Future<WorkOrder> submitSharedRepairCompletion(
+    RepairCompletionRequest request,
+  ) async {
+    final saved = await RepairCompletionService.save(request);
+
+    sharedWorkOrders.acceptRows([saved.orderRow]);
+    if (saved.reportRow.isNotEmpty)
+      sharedReports.acceptSavedReview(saved.reportRow);
+
+    unawaited(refreshSharedData());
+
+    return saved.order;
+  }
+
   ReportStore._() {
     _seed();
   }
 
   static final ReportStore instance = ReportStore._();
+
+  Future<WorkOrder> saveSharedTechnicianProgress(
+    TechnicianProgressRequest request,
+  ) async {
+    final saved = await TechnicianProgressService.save(request);
+
+    sharedWorkOrders.acceptRows([saved.orderRow]);
+    if (saved.reportRow.isNotEmpty)
+      sharedReports.acceptSavedReview(saved.reportRow);
+
+    unawaited(refreshSharedData());
+
+    return saved.order;
+  }
+
+  final sharedReports = SharedReports();
+  final sharedWorkOrders = SharedWorkOrders();
+  bool _watchingSharedReports = false;
+  bool get usesSharedReports => AuthService.current?.id != null;
 
   final List<Report> _reports = [];
   final List<WorkOrder> _workOrders = [];
@@ -32,9 +130,63 @@ class ReportStore extends ChangeNotifier {
 
   int get assignmentRevision => _assignmentRevision;
 
+  late final ReportPersistence persistence = ReportPersistence(
+    capture: () => RepairSnapshot(
+      reports: _reports,
+      workOrders: _workOrders,
+      nextReportNumber: _next,
+      nextWorkOrderNumber: _nextWorkOrder,
+      assignmentRevision: _assignmentRevision,
+    ),
+    restore: (saved) {
+      _reports
+        ..clear()
+        ..addAll(saved.reports);
+
+      _workOrders
+        ..clear()
+        ..addAll(saved.workOrders);
+
+      _next = saved.nextReportNumber;
+      _nextWorkOrder = saved.nextWorkOrderNumber;
+      _assignmentRevision = saved.assignmentRevision;
+
+      resetDraft();
+    },
+  );
+
+  Future<void> initializeLocalStorage() async {
+    await persistence.initialize();
+
+    if (!_watchingSharedReports) {
+      _watchingSharedReports = true;
+      AuthService.account.addListener(resetDraft);
+      sharedReports.addListener(_sharedReportsChanged);
+      sharedReports.initialize();
+      sharedWorkOrders.addListener(_sharedReportsChanged);
+      sharedWorkOrders.initialize();
+    }
+
+    super.notifyListeners();
+  }
+
+  void _sharedReportsChanged() {
+    super.notifyListeners();
+  }
+
+  void _requireLocalWrite() {
+    if (usesSharedReports) {
+      throw StateError(
+        'Shared reports can currently be submitted and viewed. '
+        'This action will be available after its backend is connected.',
+      );
+    }
+  }
+
   @override
   void notifyListeners() {
     _assignmentRevision++;
+    persistence.scheduleSave();
     super.notifyListeners();
   }
 
@@ -43,24 +195,25 @@ class ReportStore extends ChangeNotifier {
   }
 
   List<Report> get all {
-    final reports = [..._reports];
+    if (AuthService.current == null) return [];
 
-    reports.sort(
-          (a, b) => b.createdAt.compareTo(a.createdAt),
-    );
+    final reports = usesSharedReports
+        ? [...sharedReports.reports]
+        : [..._reports];
+
+    reports.sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
     return reports;
   }
 
   List<Report> forReporter(String email) {
     return all.where((report) {
-      return report.reporterEmail ==
-          email.trim().toLowerCase();
+      return report.reporterEmail == email.trim().toLowerCase();
     }).toList();
   }
 
   Report? byId(String? id) {
-    for (final report in _reports) {
+    for (final report in all) {
       if (report.id == id) {
         return report;
       }
@@ -69,12 +222,28 @@ class ReportStore extends ChangeNotifier {
     return null;
   }
 
+  Future<Report> submitShared(ReportSubmissionRequest request) async {
+    final submittedDraft = draft;
+
+    final report = await ReportSubmissionService.submit(request);
+    await sharedReports.refresh();
+
+    if (AuthService.current?.id != request.userId) {
+      throw StateError('The report was saved. Sign in again to view it.');
+    }
+
+    if (identical(draft, submittedDraft)) resetDraft();
+
+    return report;
+  }
+
   Report submit({
     required String email,
     required String impact,
     required Urgency urgency,
     required bool hasPhoto,
   }) {
+    _requireLocalWrite();
     final currentDraft = draft;
     final number = _next.toString().padLeft(3, '0');
 
@@ -101,11 +270,8 @@ class ReportStore extends ChangeNotifier {
     return report;
   }
 
-  void updateStatus(
-      String id,
-      ReportStatus status, {
-        String? note,
-      }) {
+  void updateStatus(String id, ReportStatus status, {String? note}) {
+    _requireLocalWrite();
     final report = byId(id);
 
     if (report == null) {
@@ -123,6 +289,7 @@ class ReportStore extends ChangeNotifier {
   }
 
   void markNotified(String id) {
+    _requireLocalWrite();
     final report = byId(id);
 
     if (report == null) {
@@ -136,9 +303,7 @@ class ReportStore extends ChangeNotifier {
   // ---------- Coordinator review ----------
 
   static String? validateEstimate(int minutes) {
-    if (minutes < 15 ||
-        minutes > 480 ||
-        minutes % 15 != 0) {
+    if (minutes < 15 || minutes > 480 || minutes % 15 != 0) {
       return 'Use 15–480 minutes, in 15-minute steps.';
     }
 
@@ -146,10 +311,9 @@ class ReportStore extends ChangeNotifier {
   }
 
   void _requireCoordinator() {
+    _requireLocalWrite();
     if (AuthService.current?.role != UserRole.management) {
-      throw StateError(
-        'Coordinator access is required.',
-      );
+      throw StateError('Coordinator access is required.');
     }
   }
 
@@ -170,19 +334,60 @@ class ReportStore extends ChangeNotifier {
 
     if (report.workOrderId != null ||
         !allowedStatuses.contains(report.status)) {
-      throw StateError(
-        'This report is assigned, in progress or resolved.',
-      );
+      throw StateError('This report is assigned, in progress or resolved.');
     }
 
     return report;
   }
 
+  Future<void> refreshSharedData() async {
+    await Future.wait([sharedReports.refresh(), sharedWorkOrders.refresh()]);
+  }
+
+  Future<SharedAssignmentPlan> previewSharedAssignments({
+    required String technicianId,
+    required Set<String> reportIds,
+    required DateTime fromDate,
+  }) {
+    return WorkOrderService.preview(
+      technicianId: technicianId,
+      reportIds: reportIds,
+      fromDate: fromDate,
+    );
+  }
+
+  Future<List<WorkOrder>> confirmSharedAssignments(
+    SharedAssignmentPlan plan,
+  ) async {
+    final saved = await WorkOrderService.confirm(plan);
+
+    sharedWorkOrders.acceptRows(saved.orderRows);
+
+    for (final row in saved.reportRows) {
+      sharedReports.acceptSavedReview(row);
+    }
+
+    unawaited(refreshSharedData());
+
+    return List<WorkOrder>.unmodifiable(saved.orders);
+  }
+
+  Future<SavedReportReview> saveSharedReview(
+    ReportReviewRequest request,
+  ) async {
+    final saved = await ReportReviewService.save(request);
+
+    sharedReports.acceptSavedReview(saved.row);
+    unawaited(sharedReports.refresh());
+
+    return saved;
+  }
+
   Report saveReview(
-      String id, {
-        required Urgency priority,
-        required int estimatedMinutes,
-      }) {
+    String id, {
+    required Urgency priority,
+    required int estimatedMinutes,
+  }) {
     final report = _reviewableReport(id);
     final error = validateEstimate(estimatedMinutes);
 
@@ -208,17 +413,15 @@ class ReportStore extends ChangeNotifier {
   }
 
   Report requestMoreInformation(
-      String id, {
-        required String question,
-        bool requestPhoto = false,
-      }) {
+    String id, {
+    required String question,
+    bool requestPhoto = false,
+  }) {
     final report = _reviewableReport(id);
     final text = question.trim();
 
     if (text.isEmpty || text.length > 500) {
-      throw ArgumentError(
-        'Enter a question of 1–500 characters.',
-      );
+      throw ArgumentError('Enter a question of 1–500 characters.');
     }
 
     // Preserve an existing clarification note.
@@ -247,7 +450,7 @@ class ReportStore extends ChangeNotifier {
 
     report.managerNote = requestPhoto
         ? '$text\nPlease attach a clear photo of the '
-        'affected equipment or label.'
+              'affected equipment or label.'
         : text;
 
     report.status = ReportStatus.needsInfo;
@@ -279,6 +482,7 @@ class ReportStore extends ChangeNotifier {
     required String reply,
     Uint8List? photo,
   }) {
+    _requireLocalWrite();
     final report = byId(id);
     final user = AuthService.current;
 
@@ -347,11 +551,15 @@ class ReportStore extends ChangeNotifier {
   // ---------- Work orders and technicians ----------
 
   List<WorkOrder> get workOrders {
-    return List<WorkOrder>.unmodifiable(_workOrders);
+    if (AuthService.current == null) return const [];
+
+    return usesSharedReports
+        ? sharedWorkOrders.orders
+        : List<WorkOrder>.unmodifiable(_workOrders);
   }
 
   WorkOrder? workOrderById(String id) {
-    for (final order in _workOrders) {
+    for (final order in workOrders) {
       if (order.id == id) {
         return order;
       }
@@ -370,10 +578,8 @@ class ReportStore extends ChangeNotifier {
     return null;
   }
 
-  List<WorkOrder> ordersForTechnician(
-      String technicianId,
-      ) {
-    return _workOrders.where((order) {
+  List<WorkOrder> ordersForTechnician(String technicianId) {
+    return workOrders.where((order) {
       return order.technicianId == technicianId;
     }).toList();
   }
@@ -395,16 +601,14 @@ class ReportStore extends ChangeNotifier {
         validateEstimate(report.estimatedMinutes!) != null) {
       throw StateError(
         '${report.id}: save the review and finish '
-            'clarification before assigning.',
+        'clarification before assigning.',
       );
     }
 
     return report;
   }
 
-  List<Report> readyForTechnician(
-      Technician technician,
-      ) {
+  List<Report> readyForTechnician(Technician technician) {
     return all.where((report) {
       return report.status == ReportStatus.underReview &&
           report.workOrderId == null &&
@@ -432,44 +636,32 @@ class ReportStore extends ChangeNotifier {
     }
 
     if (reportIds.isEmpty) {
-      throw StateError(
-        'Select at least one request.',
-      );
+      throw StateError('Select at least one request.');
     }
 
     final today = RepairScheduler.day(DateTime.now());
     final date = RepairScheduler.day(fromDate);
 
-    final latestDate = DateTime(
-      today.year,
-      today.month,
-      today.day + 30,
-    );
+    final latestDate = DateTime(today.year, today.month, today.day + 30);
 
-    if (date.isBefore(today) ||
-        date.isAfter(latestDate)) {
-      throw StateError(
-        'Choose a date from today to the next 30 days.',
-      );
+    if (date.isBefore(today) || date.isAfter(latestDate)) {
+      throw StateError('Choose a date from today to the next 30 days.');
     }
 
-    final reports = reportIds
-        .map(_readyForAssignment)
-        .toList();
+    final reports = reportIds.map(_readyForAssignment).toList();
 
     for (final report in reports) {
       if (!technician.supports(report.category)) {
         throw StateError(
           '${technician.name} does not handle '
-              '${report.category}.',
+          '${report.category}.',
         );
       }
     }
 
     // Both corrective and preventive jobs reserve time.
     final booked = <RepairBlock>[
-      for (final order
-      in ordersForTechnician(technicianId))
+      for (final order in ordersForTechnician(technicianId))
         if (order.isOpen) ...order.blocks,
     ];
 
@@ -490,15 +682,13 @@ class ReportStore extends ChangeNotifier {
 
   // ---------- Confirm repair assignment ----------
 
-  List<WorkOrder> confirmAssignments(
-      AssignmentPlan plan,
-      ) {
+  List<WorkOrder> confirmAssignments(AssignmentPlan plan) {
     _requireCoordinator();
 
     if (plan.revision != assignmentRevision) {
       throw StateError(
         'Reports or bookings changed. '
-            'Refresh the preview.',
+        'Refresh the preview.',
       );
     }
 
@@ -506,11 +696,8 @@ class ReportStore extends ChangeNotifier {
         .map((assignment) => assignment.reportId)
         .toSet();
 
-    if (reportIds.isEmpty ||
-        reportIds.length != plan.assignments.length) {
-      throw StateError(
-        'Invalid assignment preview.',
-      );
+    if (reportIds.isEmpty || reportIds.length != plan.assignments.length) {
+      throw StateError('Invalid assignment preview.');
     }
 
     // Recheck the plan before changing any records.
@@ -523,21 +710,17 @@ class ReportStore extends ChangeNotifier {
     if (!_sameAssignments(plan, freshPlan)) {
       throw StateError(
         'The preview expired or changed. '
-            'Refresh it first.',
+        'Refresh it first.',
       );
     }
 
     final now = DateTime.now();
     final createdOrders = <WorkOrder>[];
 
-    for (var index = 0;
-    index < freshPlan.assignments.length;
-    index++) {
+    for (var index = 0; index < freshPlan.assignments.length; index++) {
       final assignment = freshPlan.assignments[index];
 
-      final number = (_nextWorkOrder + index)
-          .toString()
-          .padLeft(3, '0');
+      final number = (_nextWorkOrder + index).toString().padLeft(3, '0');
 
       createdOrders.add(
         WorkOrder(
@@ -566,23 +749,15 @@ class ReportStore extends ChangeNotifier {
 
     notifyListeners();
 
-    return List<WorkOrder>.unmodifiable(
-      createdOrders,
-    );
+    return List<WorkOrder>.unmodifiable(createdOrders);
   }
 
-  bool _sameAssignments(
-      AssignmentPlan first,
-      AssignmentPlan second,
-      ) {
-    if (first.assignments.length !=
-        second.assignments.length) {
+  bool _sameAssignments(AssignmentPlan first, AssignmentPlan second) {
+    if (first.assignments.length != second.assignments.length) {
       return false;
     }
 
-    for (var index = 0;
-    index < first.assignments.length;
-    index++) {
+    for (var index = 0; index < first.assignments.length; index++) {
       final a = first.assignments[index];
       final b = second.assignments[index];
 
@@ -593,9 +768,7 @@ class ReportStore extends ChangeNotifier {
         return false;
       }
 
-      for (var blockIndex = 0;
-      blockIndex < a.blocks.length;
-      blockIndex++) {
+      for (var blockIndex = 0; blockIndex < a.blocks.length; blockIndex++) {
         final firstBlock = a.blocks[blockIndex];
         final secondBlock = b.blocks[blockIndex];
 
@@ -622,88 +795,64 @@ class ReportStore extends ChangeNotifier {
 
     final source = byId(sourceReportId);
 
-    if (source == null ||
-        source.equipmentId.trim().isEmpty) {
-      throw StateError(
-        'Choose equipment from an existing report.',
-      );
+    if (source == null || source.equipmentId.trim().isEmpty) {
+      throw StateError('Choose equipment from an existing report.');
     }
 
-    if (source.building.trim().isEmpty ||
-        source.room.trim().isEmpty) {
+    if (source.building.trim().isEmpty || source.room.trim().isEmpty) {
       throw StateError(
         'The equipment needs complete building '
-            'and room details.',
+        'and room details.',
       );
     }
 
     final description = task.trim();
 
-    if (description.isEmpty ||
-        description.length > 500) {
-      throw ArgumentError(
-        'Enter a maintenance task of 1–500 characters.',
-      );
+    if (description.isEmpty || description.length > 500) {
+      throw ArgumentError('Enter a maintenance task of 1–500 characters.');
     }
 
     final technician = technicianById(technicianId);
 
-    if (technician == null ||
-        !technician.supports(source.category)) {
+    if (technician == null || !technician.supports(source.category)) {
       throw StateError(
         'Choose a technician who handles '
-            '${source.category}.',
+        '${source.category}.',
       );
     }
 
-    if (validateEstimate(estimatedMinutes) != null ||
-        estimatedMinutes > 240) {
-      throw ArgumentError(
-        'Use 15–240 minutes, in 15-minute steps.',
-      );
+    if (validateEstimate(estimatedMinutes) != null || estimatedMinutes > 240) {
+      throw ArgumentError('Use 15–240 minutes, in 15-minute steps.');
     }
 
     final localStart = start.toLocal();
 
     final block = RepairBlock(
       localStart,
-      localStart.add(
-        Duration(minutes: estimatedMinutes),
-      ),
+      localStart.add(Duration(minutes: estimatedMinutes)),
     );
 
     final now = DateTime.now();
 
-    final latestDate = DateTime(
-      now.year,
-      now.month,
-      now.day + 365,
-    );
+    final latestDate = DateTime(now.year, now.month, now.day + 365);
 
     if (!localStart.isAfter(now) ||
-        RepairScheduler.day(localStart)
-            .isAfter(latestDate)) {
-      throw StateError(
-        'Choose a future time within the next 365 days.',
-      );
+        RepairScheduler.day(localStart).isAfter(latestDate)) {
+      throw StateError('Choose a future time within the next 365 days.');
     }
 
     if (!RepairScheduler.validBlock(block)) {
       throw StateError(
         'Use a weekday slot within 09:00–13:00 '
-            'or 14:00–17:00. The whole task must fit '
-            'before lunch or closing.',
+        'or 14:00–17:00. The whole task must fit '
+        'before lunch or closing.',
       );
     }
 
-    final equipment =
-    source.equipmentId.trim().toLowerCase();
+    final equipment = source.equipmentId.trim().toLowerCase();
 
-    for (final existing
-    in _workOrders.where((order) => order.isOpen)) {
-      final overlaps = existing.blocks.any(
-            (busy) => busy.overlaps(block),
-      );
+    for (final existing in _workOrders.where((order) => order.isOpen)) {
+      final overlaps = existing.blocks.any((busy) => busy.overlaps(block));
 
       if (!overlaps) {
         continue;
@@ -712,26 +861,23 @@ class ReportStore extends ChangeNotifier {
       if (existing.technicianId == technicianId) {
         throw StateError(
           '${technician.name} already has a job '
-              'in that slot.',
+          'in that slot.',
         );
       }
 
       final otherEquipment =
           existing.preventiveTask?.equipmentId ??
-              byId(existing.reportId)?.equipmentId;
+          byId(existing.reportId)?.equipmentId;
 
-      if (otherEquipment?.trim().toLowerCase() ==
-          equipment) {
+      if (otherEquipment?.trim().toLowerCase() == equipment) {
         throw StateError(
           'This equipment already has a job '
-              'in that slot.',
+          'in that slot.',
         );
       }
     }
 
-    final number = _nextWorkOrder
-        .toString()
-        .padLeft(3, '0');
+    final number = _nextWorkOrder.toString().padLeft(3, '0');
 
     final order = WorkOrder(
       id: 'WO-$number',
@@ -762,17 +908,14 @@ class ReportStore extends ChangeNotifier {
   // ---------- Repair completion and verification ----------
 
   List<WorkOrder> get pendingVerifications {
-    final orders = _workOrders.where((order) {
-      return order.status ==
-          WorkOrderStatus.pendingVerification;
+    final orders = workOrders.where((order) {
+      return order.status == WorkOrderStatus.pendingVerification;
     }).toList();
 
     orders.sort((a, b) {
-      final firstTime =
-          a.latestSubmission?.submittedAt ?? a.assignedAt;
+      final firstTime = a.latestSubmission?.submittedAt ?? a.assignedAt;
 
-      final secondTime =
-          b.latestSubmission?.submittedAt ?? b.assignedAt;
+      final secondTime = b.latestSubmission?.submittedAt ?? b.assignedAt;
 
       final time = firstTime.compareTo(secondTime);
 
@@ -784,7 +927,7 @@ class ReportStore extends ChangeNotifier {
 
   List<RepairFeedback> get pendingRepairFeedbacks {
     final feedback = <RepairFeedback>[];
-    for (final report in _reports) {
+    for (final report in all) {
       feedback.addAll(
         report.repairFeedback.where((item) => item.isPendingReview),
       );
@@ -794,7 +937,7 @@ class ReportStore extends ChangeNotifier {
   }
 
   Report? reportForFeedback(RepairFeedback feedback) {
-    for (final report in _reports) {
+    for (final report in all) {
       if (report.repairFeedback.contains(feedback)) return report;
     }
     return null;
@@ -806,6 +949,7 @@ class ReportStore extends ChangeNotifier {
     String comment = '',
     Uint8List? photo,
   }) {
+    _requireLocalWrite();
     final report = byId(reportId);
     final user = AuthService.current;
 
@@ -922,6 +1066,7 @@ class ReportStore extends ChangeNotifier {
         ? null
         : workOrderById(report.workOrderId!);
     if (order != null) {
+      events.addAll(order.progressUpdates);
       events.add(
         ReportTimelineEvent(
           title: 'Technician assigned',
@@ -986,28 +1131,57 @@ class ReportStore extends ChangeNotifier {
     final report = byId(order.reportId);
 
     if (report == null || report.workOrderId != order.id) {
-      throw StateError(
-        'The work order is not linked to the correct report.',
-      );
+      throw StateError('The work order is not linked to the correct report.');
     }
 
     return report;
   }
 
   void _requireAssignedTechnician(WorkOrder order) {
-    final technician = technicianById(
-      order.technicianId,
-    );
+    _requireLocalWrite();
+    final technician = technicianById(order.technicianId);
 
-    if (technician == null ||
-        AuthService.current?.email != technician.email) {
-      throw StateError(
-        'Only the assigned technician can update this job.',
-      );
+    if (technician == null || AuthService.current?.email != technician.email) {
+      throw StateError('Only the assigned technician can update this job.');
     }
   }
 
-// Called by YT's Start Work or Continue Repair button.
+  void saveProgressNote({required String workOrderId, required String note}) {
+    final order = _existingOrder(workOrderId);
+
+    _requireAssignedTechnician(order);
+
+    if (order.status != WorkOrderStatus.inProgress) {
+      throw StateError('Start or resume work before saving progress.');
+    }
+
+    final text = note.trim();
+
+    if (text.isEmpty || text.length > 1000) {
+      throw ArgumentError('Enter a progress note of 1–1000 characters.');
+    }
+
+    final report = _linkedRepairReport(order);
+    final technician = technicianById(order.technicianId);
+    final now = DateTime.now();
+
+    order.progressUpdates.add(
+      ReportTimelineEvent(
+        title: '${technician?.name ?? 'Technician'} updated repair progress',
+        detail: text,
+        at: now,
+      ),
+    );
+
+    if (report != null) {
+      report.status = ReportStatus.inProgress;
+      report.updatedAt = now;
+    }
+
+    notifyListeners();
+  }
+
+  // Called by YT's Start Work or Continue Repair button.
   void startWorkOrder(String workOrderId) {
     final order = _existingOrder(workOrderId);
 
@@ -1015,9 +1189,7 @@ class ReportStore extends ChangeNotifier {
 
     if (order.status != WorkOrderStatus.assigned &&
         order.status != WorkOrderStatus.returnedForRework) {
-      throw StateError(
-        'This job cannot be started in its current status.',
-      );
+      throw StateError('This job cannot be started in its current status.');
     }
 
     final report = _linkedRepairReport(order);
@@ -1032,7 +1204,7 @@ class ReportStore extends ChangeNotifier {
     notifyListeners();
   }
 
-// Called by YT's Submit for Verification button.
+  // Called by YT's Submit for Verification button.
   void submitRepairForVerification({
     required String workOrderId,
     required String repairNote,
@@ -1044,27 +1216,22 @@ class ReportStore extends ChangeNotifier {
     _requireAssignedTechnician(order);
 
     if (order.status != WorkOrderStatus.inProgress) {
-      throw StateError(
-        'Start the repair before submitting completion.',
-      );
+      throw StateError('Start the repair before submitting completion.');
     }
 
     final report = _linkedRepairReport(order);
     final note = repairNote.trim();
 
     if (note.isEmpty || note.length > 1000) {
-      throw ArgumentError(
-        'Enter a repair note of 1–1000 characters.',
-      );
+      throw ArgumentError('Enter a repair note of 1–1000 characters.');
     }
 
     if (!equipmentTested) {
-      throw StateError(
-        'Test the equipment before submitting.',
-      );
+      throw StateError('Test the equipment before submitting.');
     }
 
-    final png = completionPhoto.length >= 8 &&
+    final png =
+        completionPhoto.length >= 8 &&
         completionPhoto[0] == 137 &&
         completionPhoto[1] == 80 &&
         completionPhoto[2] == 78 &&
@@ -1074,16 +1241,14 @@ class ReportStore extends ChangeNotifier {
         completionPhoto[6] == 26 &&
         completionPhoto[7] == 10;
 
-    final jpeg = completionPhoto.length >= 3 &&
+    final jpeg =
+        completionPhoto.length >= 3 &&
         completionPhoto[0] == 255 &&
         completionPhoto[1] == 216 &&
         completionPhoto[2] == 255;
 
-    if (completionPhoto.length > 5 * 1024 * 1024 ||
-        (!png && !jpeg)) {
-      throw ArgumentError(
-        'Attach a JPG or PNG completion photo, up to 5 MB.',
-      );
+    if (completionPhoto.length > 5 * 1024 * 1024 || (!png && !jpeg)) {
+      throw ArgumentError('Attach a JPG or PNG completion photo, up to 5 MB.');
     }
 
     final now = DateTime.now();
@@ -1123,43 +1288,34 @@ class ReportStore extends ChangeNotifier {
     final order = _existingOrder(workOrderId);
     final submission = order.latestSubmission;
 
-    if (order.status !=
-        WorkOrderStatus.pendingVerification ||
+    if (order.status != WorkOrderStatus.pendingVerification ||
         submission == null) {
-      throw StateError(
-        'This job has no completion awaiting verification.',
-      );
+      throw StateError('This job has no completion awaiting verification.');
     }
 
     if (submission.number != expectedSubmissionNumber) {
       throw StateError(
         'New completion evidence arrived. '
-            'Reopen the inspection.',
+        'Reopen the inspection.',
       );
     }
 
     final alreadyInspected = order.inspections.any(
-          (inspection) =>
-      inspection.submissionNumber == submission.number,
+      (inspection) => inspection.submissionNumber == submission.number,
     );
 
     if (alreadyInspected) {
-      throw StateError(
-        'This completion has already been inspected.',
-      );
+      throw StateError('This completion has already been inspected.');
     }
 
     final report = _linkedRepairReport(order);
     final note = inspectionNote.trim();
 
     if (note.isEmpty || note.length > 1000) {
-      throw ArgumentError(
-        'Enter an inspection note of 1–1000 characters.',
-      );
+      throw ArgumentError('Enter an inspection note of 1–1000 characters.');
     }
 
-    final approved =
-        decision == InspectionDecision.approved;
+    final approved = decision == InspectionDecision.approved;
 
     if (approved &&
         (!submission.equipmentTested ||
@@ -1168,7 +1324,7 @@ class ReportStore extends ChangeNotifier {
             !photoReviewed)) {
       throw StateError(
         'Confirm equipment, working test and '
-            'completion photo before approval.',
+        'completion photo before approval.',
       );
     }
 
@@ -1198,7 +1354,7 @@ class ReportStore extends ChangeNotifier {
 
       report.managerNote = approved
           ? 'Repair completed: ${submission.repairNote}\n'
-          'Coordinator inspection: $note'
+                'Coordinator inspection: $note'
           : 'Repair requires rework: $note';
 
       report.updatedAt = now;
@@ -1208,17 +1364,12 @@ class ReportStore extends ChangeNotifier {
   }
   // ---------- Adjust an assigned job's schedule ----------
 
-  bool _sameRepairBlocks(
-      List<RepairBlock> first,
-      List<RepairBlock> second,
-      ) {
+  bool _sameRepairBlocks(List<RepairBlock> first, List<RepairBlock> second) {
     if (first.length != second.length) {
       return false;
     }
 
-    for (var index = 0;
-    index < first.length;
-    index++) {
+    for (var index = 0; index < first.length; index++) {
       if (first[index].start != second[index].start ||
           first[index].end != second[index].end) {
         return false;
@@ -1237,32 +1388,22 @@ class ReportStore extends ChangeNotifier {
     final order = _existingOrder(workOrderId);
 
     if (order.status != WorkOrderStatus.assigned) {
-      throw StateError(
-        'Adjust Time is available before the job starts.',
-      );
+      throw StateError('Adjust Time is available before the job starts.');
     }
 
     final report = _linkedRepairReport(order);
     final local = start.toLocal();
     final now = DateTime.now();
 
-    final latestDate = DateTime(
-      now.year,
-      now.month,
-      now.day + 365,
-    );
+    final latestDate = DateTime(now.year, now.month, now.day + 365);
 
-    if (!local.isAfter(now) ||
-        RepairScheduler.day(local).isAfter(latestDate)) {
-      throw StateError(
-        'Choose a future time within the next 365 days.',
-      );
+    if (!local.isAfter(now) || RepairScheduler.day(local).isAfter(latestDate)) {
+      throw StateError('Choose a future time within the next 365 days.');
     }
 
-    final equipment = (
-        order.preventiveTask?.equipmentId ??
-            report?.equipmentId
-    )?.trim().toLowerCase();
+    final equipment = (order.preventiveTask?.equipmentId ?? report?.equipmentId)
+        ?.trim()
+        .toLowerCase();
 
     final booked = <RepairBlock>[];
 
@@ -1271,15 +1412,16 @@ class ReportStore extends ChangeNotifier {
         continue;
       }
 
-      final otherEquipment = (
-          other.preventiveTask?.equipmentId ??
-              byId(other.reportId)?.equipmentId
-      )?.trim().toLowerCase();
+      final otherEquipment =
+          (other.preventiveTask?.equipmentId ??
+                  byId(other.reportId)?.equipmentId)
+              ?.trim()
+              .toLowerCase();
 
-      final sameTechnician =
-          other.technicianId == order.technicianId;
+      final sameTechnician = other.technicianId == order.technicianId;
 
-      final sameEquipment = equipment != null &&
+      final sameEquipment =
+          equipment != null &&
           equipment.isNotEmpty &&
           equipment == otherEquipment;
 
@@ -1297,14 +1439,12 @@ class ReportStore extends ChangeNotifier {
     if (order.isPreventive && blocks.length != 1) {
       throw StateError(
         'Preventive servicing needs one continuous '
-            'free slot before lunch or closing.',
+        'free slot before lunch or closing.',
       );
     }
 
     if (_sameRepairBlocks(order.blocks, blocks)) {
-      throw StateError(
-        'Choose a different time from the current schedule.',
-      );
+      throw StateError('Choose a different time from the current schedule.');
     }
 
     return ReschedulePlan(
@@ -1315,16 +1455,13 @@ class ReportStore extends ChangeNotifier {
     );
   }
 
-  void confirmReschedule(
-      ReschedulePlan plan, {
-        required String reason,
-      }) {
+  void confirmReschedule(ReschedulePlan plan, {required String reason}) {
     _requireCoordinator();
 
     if (plan.revision != assignmentRevision) {
       throw StateError(
         'Jobs or bookings changed. '
-            'Preview the new time again.',
+        'Preview the new time again.',
       );
     }
 
@@ -1336,16 +1473,14 @@ class ReportStore extends ChangeNotifier {
     if (!_sameRepairBlocks(plan.blocks, fresh.blocks)) {
       throw StateError(
         'This preview changed. '
-            'Preview the new time again.',
+        'Preview the new time again.',
       );
     }
 
     final text = reason.trim();
 
     if (text.isEmpty || text.length > 500) {
-      throw ArgumentError(
-        'Enter a rescheduling reason of 1–500 characters.',
-      );
+      throw ArgumentError('Enter a rescheduling reason of 1–500 characters.');
     }
 
     final order = _existingOrder(plan.workOrderId);
@@ -1369,7 +1504,6 @@ class ReportStore extends ChangeNotifier {
     notifyListeners();
   }
 
-
   void _seed() {
     final now = DateTime.now();
 
@@ -1380,18 +1514,14 @@ class ReportStore extends ChangeNotifier {
         equipmentId: 'AC-D203H-101',
         building: 'Block D',
         room: '203H',
-        description:
-        'Air conditioner keeps blowing warm air.',
+        description: 'Air conditioner keeps blowing warm air.',
         impact: 'Room becomes hot during classes.',
         urgency: Urgency.medium,
         hasPhoto: true,
         reporterEmail: 'student@student.tarc.edu.my',
-        createdAt: now.subtract(
-          const Duration(days: 3),
-        ),
+        createdAt: now.subtract(const Duration(days: 3)),
         status: ReportStatus.needsInfo,
-        managerNote:
-        'Please confirm which AC unit is affected.',
+        managerNote: 'Please confirm which AC unit is affected.',
       ),
       Report(
         id: 'RPT-002',
@@ -1399,16 +1529,12 @@ class ReportStore extends ChangeNotifier {
         equipmentId: 'SOCKET-C305-04',
         building: 'Block C',
         room: '305',
-        description:
-        'Power sockets near the window are not working.',
-        impact:
-        'Students cannot charge laptops during lectures.',
+        description: 'Power sockets near the window are not working.',
+        impact: 'Students cannot charge laptops during lectures.',
         urgency: Urgency.high,
         hasPhoto: false,
         reporterEmail: 'amir@student.tarc.edu.my',
-        createdAt: now.subtract(
-          const Duration(days: 2),
-        ),
+        createdAt: now.subtract(const Duration(days: 2)),
         status: ReportStatus.underReview,
       ),
       Report(
@@ -1422,9 +1548,7 @@ class ReportStore extends ChangeNotifier {
         urgency: Urgency.medium,
         hasPhoto: true,
         reporterEmail: 'mei@student.tarc.edu.my',
-        createdAt: now.subtract(
-          const Duration(days: 1),
-        ),
+        createdAt: now.subtract(const Duration(days: 1)),
         status: ReportStatus.inProgress,
       ),
       Report(
@@ -1438,13 +1562,9 @@ class ReportStore extends ChangeNotifier {
         urgency: Urgency.low,
         hasPhoto: false,
         reporterEmail: 'student@student.tarc.edu.my',
-        createdAt: now.subtract(
-          const Duration(days: 6),
-        ),
+        createdAt: now.subtract(const Duration(days: 6)),
         status: ReportStatus.resolved,
-        notifiedAt: now.subtract(
-          const Duration(days: 5),
-        ),
+        notifiedAt: now.subtract(const Duration(days: 5)),
       ),
       Report(
         id: 'RPT-005',
@@ -1452,17 +1572,65 @@ class ReportStore extends ChangeNotifier {
         equipmentId: 'WIFI-A104-02',
         building: 'Block A',
         room: '104',
-        description:
-        'Wi-Fi drops every few minutes in the lab.',
-        impact:
-        'Students cannot finish online quizzes.',
+        description: 'Wi-Fi drops every few minutes in the lab.',
+        impact: 'Students cannot finish online quizzes.',
         urgency: Urgency.high,
         hasPhoto: false,
         reporterEmail: 'lim@student.tarc.edu.my',
-        createdAt: now.subtract(
-          const Duration(hours: 3),
-        ),
+        createdAt: now.subtract(const Duration(hours: 3)),
       ),
     ]);
+  }
+
+  void saveTechnicianStateChange({
+    required String workOrderId,
+    required String note,
+    WorkOrderStatus? nextStatus,
+  }) {
+    final order = _existingOrder(workOrderId);
+
+    _requireAssignedTechnician(order);
+
+    final text = note.trim();
+
+    if (text.isEmpty || text.length > 1000) {
+      throw ArgumentError('Enter a note of 1–1000 characters.');
+    }
+
+    final String title;
+
+    if (order.status == WorkOrderStatus.inProgress &&
+        nextStatus == WorkOrderStatus.onHold) {
+      title = 'Work put on hold';
+    } else if (order.status == WorkOrderStatus.onHold &&
+        nextStatus == WorkOrderStatus.inProgress) {
+      title = 'Work resumed';
+    } else if (order.status == WorkOrderStatus.inProgress &&
+        nextStatus == null) {
+      title = 'Repair overrun reported';
+    } else {
+      throw StateError('This job cannot be updated in its current status.');
+    }
+
+    final report = _linkedRepairReport(order);
+    final now = DateTime.now();
+
+    order.progressUpdates.add(
+      ReportTimelineEvent(title: title, detail: text, at: now),
+    );
+
+    if (nextStatus != null) {
+      order.status = nextStatus;
+    }
+
+    if (report != null) {
+      if (nextStatus == WorkOrderStatus.inProgress) {
+        report.status = ReportStatus.inProgress;
+      }
+
+      report.updatedAt = now;
+    }
+
+    notifyListeners();
   }
 }

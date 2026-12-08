@@ -12,18 +12,14 @@ import 'assign_technician_screen.dart';
 class ManagementScheduleScreen extends StatefulWidget {
   final DateTime? initialDate;
 
-  const ManagementScheduleScreen({
-    super.key,
-    this.initialDate,
-  });
+  const ManagementScheduleScreen({super.key, this.initialDate});
 
   @override
   State<ManagementScheduleScreen> createState() =>
       _ManagementScheduleScreenState();
 }
 
-class _ManagementScheduleScreenState
-    extends State<ManagementScheduleScreen> {
+class _ManagementScheduleScreenState extends State<ManagementScheduleScreen> {
   final _store = ReportStore.instance;
 
   DateTime _date = RepairScheduler.day(DateTime.now());
@@ -45,8 +41,7 @@ class _ManagementScheduleScreenState
       for (final order in _store.workOrders)
         if (order.isOpen)
           for (final block in order.blocks)
-            if (!RepairScheduler.day(block.start)
-                .isBefore(today))
+            if (!RepairScheduler.day(block.start).isBefore(today))
               RepairScheduler.day(block.start),
     ]..sort();
 
@@ -60,11 +55,7 @@ class _ManagementScheduleScreenState
       context: context,
       initialDate: _date,
       firstDate: DateTime(_date.year - 5),
-      lastDate: DateTime(
-        _date.year + 5,
-        12,
-        31,
-      ),
+      lastDate: DateTime(_date.year + 5, 12, 31),
     );
 
     if (selected != null && mounted) {
@@ -76,20 +67,14 @@ class _ManagementScheduleScreenState
 
   void _changeDay(int offset) {
     setState(() {
-      _date = DateTime(
-        _date.year,
-        _date.month,
-        _date.day + offset,
-      );
+      _date = DateTime(_date.year, _date.month, _date.day + offset);
     });
   }
 
   void _message(String text) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text(text)),
-      );
+      ..showSnackBar(SnackBar(content: Text(text)));
   }
 
   Future<void> _openOrder(WorkOrder order) async {
@@ -100,11 +85,8 @@ class _ManagementScheduleScreenState
     final report = _store.byId(order.reportId);
 
     if (!order.isPreventive &&
-        (report == null ||
-            report.workOrderId != order.id)) {
-      _message(
-        'The linked report or work order is unavailable.',
-      );
+        (report == null || report.workOrderId != order.id)) {
+      _message('The linked report or work order is unavailable.');
       return;
     }
 
@@ -120,19 +102,17 @@ class _ManagementScheduleScreenState
           context: context,
           builder: (dialogContext) {
             return AlertDialog(
-              title: Text(
-                '${order.id} · Preventive',
-              ),
+              title: Text('${order.id} · Preventive'),
               content: SingleChildScrollView(
                 child: Text(
                   '${task.equipmentId}\n'
-                      '${task.category}\n'
-                      '${task.location}\n\n'
-                      'Task: ${task.task}\n\n'
-                      'Technician: '
-                      '${_store.technicianById(order.technicianId)?.name ?? order.technicianId}\n'
-                      'Status: ${_workStatus(order.status)}\n'
-                      '${order.blocks.map((block) => blockLabel(context, block)).join('\n')}',
+                  '${task.category}\n'
+                  '${task.location}\n\n'
+                  'Task: ${task.task}\n\n'
+                  'Technician: '
+                  '${_store.technicianById(order.technicianId)?.name ?? order.technicianId}\n'
+                  'Status: ${_workStatus(order.status)}\n'
+                  '${order.blocks.map((block) => blockLabel(context, block)).join('\n')}',
                 ),
               ),
               actions: [
@@ -149,23 +129,16 @@ class _ManagementScheduleScreenState
       } else {
         await Navigator.of(context).push<void>(
           MaterialPageRoute<void>(
-            settings: RouteSettings(
-              arguments: order.reportId,
-            ),
-            builder: (_) =>
-            const AssignTechnicianScreen(),
+            settings: RouteSettings(arguments: order.reportId),
+            builder: (_) => const AssignTechnicianScreen(),
           ),
         );
       }
     } catch (error, stack) {
-      debugPrint(
-        'Opening work order failed: $error\n$stack',
-      );
+      debugPrint('Opening work order failed: $error\n$stack');
 
       if (mounted) {
-        _message(
-          'Unable to open work order: $error',
-        );
+        _message('Unable to open work order: $error');
       }
     } finally {
       if (mounted) {
@@ -186,12 +159,9 @@ class _ManagementScheduleScreenState
     });
 
     try {
-      final newStart =
-      await Navigator.of(context).push<DateTime>(
+      final newStart = await Navigator.of(context).push<DateTime>(
         MaterialPageRoute<DateTime>(
-          builder: (_) => AdjustScheduleScreen(
-            workOrderId: order.id,
-          ),
+          builder: (_) => AdjustScheduleScreen(workOrderId: order.id),
         ),
       );
 
@@ -212,53 +182,33 @@ class _ManagementScheduleScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Repair Schedule'),
-      ),
+      appBar: AppBar(title: const Text('Repair Schedule')),
       body: ListenableBuilder(
         listenable: _store,
         builder: (context, _) {
-          if (AuthService.current?.role !=
-              UserRole.management) {
-            return const Center(
-              child: Text(
-                'Coordinator access is required.',
-              ),
-            );
+          if (AuthService.current?.role != UserRole.management) {
+            return const Center(child: Text('Coordinator access is required.'));
           }
 
           final orders = _store.workOrders.where((order) {
-            return _technicianId.isEmpty ||
-                order.technicianId == _technicianId;
+            return _technicianId.isEmpty || order.technicianId == _technicianId;
           }).toList();
 
           final entries = <_ScheduleEntry>[
             for (final order in orders)
-              for (var index = 0;
-              index < order.blocks.length;
-              index++)
-                if (RepairScheduler.day(
-                  order.blocks[index].start,
-                ) ==
-                    _date)
-                  _ScheduleEntry(
-                    order,
-                    order.blocks[index],
-                    index + 1,
-                  ),
+              for (var index = 0; index < order.blocks.length; index++)
+                if (RepairScheduler.day(order.blocks[index].start) == _date)
+                  _ScheduleEntry(order, order.blocks[index], index + 1),
           ];
 
           entries.sort((a, b) {
-            final time = a.block.start.compareTo(
-              b.block.start,
-            );
+            final time = a.block.start.compareTo(b.block.start);
 
             if (time != 0) {
               return time;
             }
 
-            final technician =
-            a.order.technicianId.compareTo(
+            final technician = a.order.technicianId.compareTo(
               b.order.technicianId,
             );
 
@@ -270,16 +220,11 @@ class _ManagementScheduleScreenState
           final nextDates = {
             for (final order in orders)
               for (final block in order.blocks)
-                if (RepairScheduler.day(block.start)
-                    .isAfter(_date))
+                if (RepairScheduler.day(block.start).isAfter(_date))
                   RepairScheduler.day(block.start),
-          }.toList()
-            ..sort();
+          }.toList()..sort();
 
-          final DateTime? nextDate =
-          nextDates.isEmpty
-              ? null
-              : nextDates.first;
+          final DateTime? nextDate = nextDates.isEmpty ? null : nextDates.first;
 
           final jobCount = entries
               .map((entry) => entry.order.id)
@@ -289,21 +234,13 @@ class _ManagementScheduleScreenState
           return Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: 850,
-              ),
+              constraints: const BoxConstraints(maxWidth: 850),
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(
-                  16,
-                  4,
-                  16,
-                  28,
-                ),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
                 children: [
                   const AppCard(
                     child: Column(
-                      crossAxisAlignment:
-                      CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'Confirmed maintenance timetable',
@@ -315,14 +252,14 @@ class _ManagementScheduleScreenState
                         SizedBox(height: 8),
                         Text(
                           'New assignment batches use '
-                              'High → Medium → Low, then FIFO '
-                              'within the same priority. '
-                              'Confirmed jobs appear in time order.',
+                          'High → Medium → Low, then FIFO '
+                          'within the same priority. '
+                          'Confirmed jobs appear in time order.',
                         ),
                         SizedBox(height: 8),
                         Text(
                           'Different technicians can work '
-                              'at the same time.',
+                          'at the same time.',
                         ),
                       ],
                     ),
@@ -333,27 +270,20 @@ class _ManagementScheduleScreenState
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
-                    crossAxisAlignment:
-                    WrapCrossAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       IconButton(
                         tooltip: 'Previous day',
                         onPressed: () {
                           _changeDay(-1);
                         },
-                        icon: const Icon(
-                          Icons.chevron_left,
-                        ),
+                        icon: const Icon(Icons.chevron_left),
                       ),
 
                       OutlinedButton.icon(
                         onPressed: _chooseDate,
-                        icon: const Icon(
-                          Icons.calendar_today_outlined,
-                        ),
-                        label: Text(
-                          formatDate(_date),
-                        ),
+                        icon: const Icon(Icons.calendar_today_outlined),
+                        label: Text(formatDate(_date)),
                       ),
 
                       IconButton(
@@ -361,17 +291,13 @@ class _ManagementScheduleScreenState
                         onPressed: () {
                           _changeDay(1);
                         },
-                        icon: const Icon(
-                          Icons.chevron_right,
-                        ),
+                        icon: const Icon(Icons.chevron_right),
                       ),
 
                       TextButton(
                         onPressed: () {
                           setState(() {
-                            _date = RepairScheduler.day(
-                              DateTime.now(),
-                            );
+                            _date = RepairScheduler.day(DateTime.now());
                           });
                         },
                         child: const Text('Today'),
@@ -384,23 +310,16 @@ class _ManagementScheduleScreenState
                   DropdownButtonFormField<String>(
                     initialValue: _technicianId,
                     isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Technician',
-                    ),
+                    decoration: const InputDecoration(labelText: 'Technician'),
                     items: [
                       const DropdownMenuItem<String>(
                         value: '',
-                        child: Text(
-                          'All technicians',
-                        ),
+                        child: Text('All technicians'),
                       ),
-                      for (final technician
-                      in campusTechnicians)
+                      for (final technician in campusTechnicians)
                         DropdownMenuItem<String>(
                           value: technician.id,
-                          child: Text(
-                            technician.name,
-                          ),
+                          child: Text(technician.name),
                         ),
                     ],
                     onChanged: (value) {
@@ -414,10 +333,8 @@ class _ManagementScheduleScreenState
 
                   Text(
                     '$jobCount jobs · '
-                        '${entries.length} time blocks',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    '${entries.length} time blocks',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
 
                   const SizedBox(height: 12),
@@ -425,24 +342,20 @@ class _ManagementScheduleScreenState
                   if (entries.isEmpty)
                     AppCard(
                       child: Column(
-                        crossAxisAlignment:
-                        CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
                             'No confirmed jobs for this '
-                                'date and technician.',
-                            style: TextStyle(
-                              fontWeight:
-                              FontWeight.w700,
-                            ),
+                            'date and technician.',
+                            style: TextStyle(fontWeight: FontWeight.w700),
                           ),
 
                           const SizedBox(height: 8),
 
                           const Text(
                             'Confirm a repair assignment or '
-                                'create a planned maintenance job '
-                                'to add a booking here.',
+                            'create a planned maintenance job '
+                            'to add a booking here.',
                           ),
 
                           if (nextDate != null) ...[
@@ -454,12 +367,10 @@ class _ManagementScheduleScreenState
                                   _date = nextDate;
                                 });
                               },
-                              icon: const Icon(
-                                Icons.event_available_outlined,
-                              ),
+                              icon: const Icon(Icons.event_available_outlined),
                               label: Text(
                                 'Next booked day: '
-                                    '${formatDate(nextDate)}',
+                                '${formatDate(nextDate)}',
                               ),
                             ),
                           ],
@@ -469,23 +380,16 @@ class _ManagementScheduleScreenState
 
                   for (final entry in entries)
                     Padding(
-                      padding: const EdgeInsets.only(
-                        bottom: 12,
-                      ),
+                      padding: const EdgeInsets.only(bottom: 12),
                       child: AppCard(
                         child: Column(
-                          crossAxisAlignment:
-                          CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              blockLabel(
-                                context,
-                                entry.block,
-                              ),
+                              blockLabel(context, entry.block),
                               style: const TextStyle(
                                 fontSize: 17,
-                                fontWeight:
-                                FontWeight.w800,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
 
@@ -493,81 +397,67 @@ class _ManagementScheduleScreenState
 
                             Text(
                               '${entry.order.id} · '
-                                  '${entry.order.isPreventive ? 'Preventive' : entry.order.reportId}',
+                              '${entry.order.isPreventive ? 'Preventive' : entry.order.reportId}',
                               style: const TextStyle(
-                                fontWeight:
-                                FontWeight.w700,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
 
                             Text(
                               'Technician: '
-                                  '${_store.technicianById(entry.order.technicianId)?.name ?? entry.order.technicianId}',
+                              '${_store.technicianById(entry.order.technicianId)?.name ?? entry.order.technicianId}',
                             ),
 
                             Text(
-                              entry.order.preventiveTask
-                                  ?.category ??
-                                  _store
-                                      .byId(entry.order.reportId)
-                                      ?.category ??
+                              entry.order.preventiveTask?.category ??
+                                  _store.byId(entry.order.reportId)?.category ??
                                   '',
                             ),
 
                             Text(
-                              entry.order.preventiveTask
-                                  ?.location ??
-                                  _store
-                                      .byId(entry.order.reportId)
-                                      ?.location ??
+                              entry.order.preventiveTask?.location ??
+                                  _store.byId(entry.order.reportId)?.location ??
                                   'Location unavailable',
                             ),
 
                             Text(
                               'Priority: '
-                                  '${entry.order.priority.label}',
+                              '${entry.order.priority.label}',
                             ),
 
                             Text(
                               'Status: '
-                                  '${_workStatus(entry.order.status)}',
+                              '${_workStatus(entry.order.status)}',
                             ),
 
                             const SizedBox(height: 8),
 
                             Text(
                               'This slot: '
-                                  '${entry.block.minutes} min · '
-                                  'Total estimate: '
-                                  '${entry.order.estimatedMinutes} min',
+                              '${entry.block.minutes} min · '
+                              'Total estimate: '
+                              '${entry.order.estimatedMinutes} min',
                             ),
 
                             if (entry.order.blocks.length > 1)
                               Text(
                                 'Part ${entry.part} of '
-                                    '${entry.order.blocks.length}',
+                                '${entry.order.blocks.length}',
                               ),
 
                             const SizedBox(height: 12),
 
                             Column(
-                              crossAxisAlignment:
-                              CrossAxisAlignment.start,
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 OutlinedButton.icon(
                                   onPressed: _openingOrder
                                       ? null
                                       : () {
-                                    _openOrder(
-                                      entry.order,
-                                    );
-                                  },
-                                  icon: const Icon(
-                                    Icons.assignment_outlined,
-                                  ),
-                                  label: const Text(
-                                    'View Work Order',
-                                  ),
+                                          _openOrder(entry.order);
+                                        },
+                                  icon: const Icon(Icons.assignment_outlined),
+                                  label: const Text('View Work Order'),
                                 ),
 
                                 if (entry.order.status ==
@@ -578,16 +468,12 @@ class _ManagementScheduleScreenState
                                     onPressed: _openingOrder
                                         ? null
                                         : () {
-                                      _adjustOrder(
-                                        entry.order,
-                                      );
-                                    },
+                                            _adjustOrder(entry.order);
+                                          },
                                     icon: const Icon(
                                       Icons.edit_calendar_outlined,
                                     ),
-                                    label: const Text(
-                                      'Adjust Time',
-                                    ),
+                                    label: const Text('Adjust Time'),
                                   ),
                                 ],
                               ],
@@ -611,11 +497,7 @@ class _ScheduleEntry {
   final RepairBlock block;
   final int part;
 
-  const _ScheduleEntry(
-      this.order,
-      this.block,
-      this.part,
-      );
+  const _ScheduleEntry(this.order, this.block, this.part);
 }
 
 String _workStatus(WorkOrderStatus status) {
@@ -623,10 +505,8 @@ String _workStatus(WorkOrderStatus status) {
     WorkOrderStatus.assigned => 'Assigned',
     WorkOrderStatus.inProgress => 'In progress',
     WorkOrderStatus.onHold => 'On hold',
-    WorkOrderStatus.pendingVerification =>
-    'Pending verification',
-    WorkOrderStatus.returnedForRework =>
-    'Returned for rework',
+    WorkOrderStatus.pendingVerification => 'Pending verification',
+    WorkOrderStatus.returnedForRework => 'Returned for rework',
     WorkOrderStatus.resolved => 'Resolved',
   };
 }

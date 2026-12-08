@@ -1,3 +1,6 @@
+// MYREPAIR_SHARED_INTERACTIONS_V1
+import 'shared_report_interaction_screen.dart';
+
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -62,6 +65,13 @@ class _ReviewRepairScreenState extends State<ReviewRepairScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (ReportStore.instance.usesSharedReports) {
+      return SharedReportInteractionScreen(
+        reportId: widget.reportId,
+        openAction: 'feedback',
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         leading: const BackButton(),
