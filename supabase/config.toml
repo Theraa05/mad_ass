@@ -1,0 +1,4 @@
+project_id = "mad_ass"
+
+[functions.send-resolution-email]
+verify_jwt = false
