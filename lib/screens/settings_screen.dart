@@ -4,6 +4,7 @@ import '../routes.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/auth_actions.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -21,47 +22,64 @@ class SettingsScreen extends StatelessWidget {
           const ScreenTitle('Settings'),
           const SectionTitle('Photo storage'),
           const AppCard(
-            child: Row(children: [
-              IconBadge(Icons.cloud_done_outlined),
-              SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Uploaded photos',
-                        style: TextStyle(fontWeight: FontWeight.w700)),
-                    Text(
+            child: Row(
+              children: [
+                IconBadge(Icons.cloud_done_outlined),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Uploaded photos',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      Text(
                         'Uploaded photos and submitted reports stay in your CampusFix account.',
                         style: TextStyle(
-                            fontSize: 12, color: TarumtColors.muted)),
-                  ],
+                          fontSize: 12,
+                          color: TarumtColors.muted,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ]),
+              ],
+            ),
           ),
           const SizedBox(height: 12),
           AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Row(children: [
-                  IconBadge(Icons.phone_android_rounded,
+                const Row(
+                  children: [
+                    IconBadge(
+                      Icons.phone_android_rounded,
                       color: TarumtColors.accent,
-                      background: TarumtColors.accentTint),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Cached photos',
-                            style: TextStyle(fontWeight: FontWeight.w700)),
-                        Text('Remove temporary photos from this device.',
-                            style: TextStyle(
-                                fontSize: 12, color: TarumtColors.muted)),
-                      ],
+                      background: TarumtColors.accentTint,
                     ),
-                  ),
-                ]),
+                    SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Cached photos',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          Text(
+                            'Remove temporary photos from this device.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: TarumtColors.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 14),
                 OutlinedButton.icon(
                   onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
@@ -80,11 +98,7 @@ class SettingsScreen extends StatelessWidget {
               child: MenuRow(
                 Icons.logout_rounded,
                 'Sign out',
-                onTap: () {
-                  AuthService.signOut();
-                  Navigator.pushNamedAndRemoveUntil(
-                      context, AppRoutes.signIn, (route) => false);
-                },
+                onTap: () => signOutToLogin(context),
               ),
             ),
           ],

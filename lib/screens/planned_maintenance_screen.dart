@@ -1,11 +1,14 @@
+// MYREPAIR_PREVENTIVE_V1
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/report.dart';
 import '../models/work_order.dart';
 import '../services/auth_service.dart';
-import '../services/repair_scheduler.dart';
+import '../services/preventive_service.dart';
 import '../services/report_store.dart';
-import '../widgets/common.dart';
 import 'management_schedule_screen.dart';
 
 class PlannedMaintenanceScreen extends StatefulWidget {
@@ -16,40 +19,63 @@ class PlannedMaintenanceScreen extends StatefulWidget {
       _PlannedMaintenanceScreenState();
 }
 
-class _PlannedMaintenanceScreenState
-    extends State<PlannedMaintenanceScreen> {
+class _PlannedMaintenanceScreenState extends State<PlannedMaintenanceScreen> {
   final _store = ReportStore.instance;
-  final _form = GlobalKey<FormState>();
   final _task = TextEditingController();
+
+  List<Technician> _staff = [];
 
   String? _sourceId;
   String? _technicianId;
+  String? _error;
 
   int _duration = 30;
-  int _startMinute = 9 * 60;
+  int _minute = 540;
 
-  bool _saving = false;
   late DateTime _date;
+
+  bool _busy = false;
+  bool _loading = false;
+
+  PreventiveRequest? _pending;
+
+  bool get _locked => _busy || _pending != null;
+
+  DateTime get _today {
+    final now = DateTime.now().toUtc().add(const Duration(hours: 8));
+
+    return DateTime(now.year, now.month, now.day);
+  }
+
+  List<int> get _starts => [
+    for (var m = 540; m + _duration <= 780; m += 15) m,
+    for (var m = 840; m + _duration <= 1020; m += 15) m,
+  ];
+
+  String _clock(int m) {
+    final hour = (m ~/ 60).toString().padLeft(2, '0');
+    final minute = (m % 60).toString().padLeft(2, '0');
+    return '$hour:$minute';
+  }
+
+  String _message(Object error) {
+    if (error is PostgrestException) return error.message;
+    if (error is StateError) return error.message;
+    if (error is ArgumentError) return '${error.message}';
+    return '$error';
+  }
 
   @override
   void initState() {
     super.initState();
 
-    final now = DateTime.now();
+    _date = _today.add(const Duration(days: 1));
 
-    _date = DateTime(
-      now.year,
-      now.month,
-      now.day + 1,
-    );
-
-    while (_date.weekday > DateTime.friday) {
-      _date = DateTime(
-        _date.year,
-        _date.month,
-        _date.day + 1,
-      );
+    while (_date.weekday > 5) {
+      _date = _date.add(const Duration(days: 1));
     }
+
+    _loadStaff();
   }
 
   @override
@@ -58,180 +84,148 @@ class _PlannedMaintenanceScreenState
     super.dispose();
   }
 
-  List<int> _starts(int duration) {
-    return [
-      for (var time = 9 * 60;
-      time + duration <= 13 * 60;
-      time += 15)
-        time,
-      for (var time = 14 * 60;
-      time + duration <= 17 * 60;
-      time += 15)
-        time,
-    ];
-  }
-
-  String _clock(int minutes) {
-    return MaterialLocalizations.of(context).formatTimeOfDay(
-      TimeOfDay(
-        hour: minutes ~/ 60,
-        minute: minutes % 60,
-      ),
-      alwaysUse24HourFormat: true,
-    );
-  }
-
-  Future<void> _chooseDate() async {
-    final today = RepairScheduler.day(DateTime.now());
-
-    var initial = _date.isBefore(today) ? today : _date;
-
-    while (initial.weekday > DateTime.friday) {
-      initial = DateTime(
-        initial.year,
-        initial.month,
-        initial.day + 1,
-      );
-    }
-
-    final selected = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: today,
-      lastDate: DateTime(
-        today.year,
-        today.month,
-        today.day + 365,
-      ),
-      selectableDayPredicate: (date) {
-        return date.weekday <= DateTime.friday;
-      },
-    );
-
-    if (selected != null && mounted) {
-      setState(() {
-        _date = selected;
-      });
-    }
-  }
-
-  void _message(Object error) {
-    String message = error.toString();
-
-    if (error is StateError) {
-      message = error.message;
-    } else if (error is ArgumentError) {
-      message = error.message.toString();
-    }
-
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text(message)),
-      );
-  }
-
-  Future<void> _create() async {
-    if (_saving) {
-      return;
-    }
-
-    if (_sourceId == null) {
-      _message('Select equipment first.');
-      return;
-    }
-
-    if (_task.text.trim().isEmpty) {
-      _message(
-        'Enter the inspection or servicing task.',
-      );
-      return;
-    }
-
-    if (_technicianId == null) {
-      _message('Select a matching technician.');
-      return;
-    }
-
-    if (!(_form.currentState?.validate() ?? false)) {
-      return;
-    }
-
+  Future<void> _loadStaff() async {
     setState(() {
-      _saving = true;
+      _loading = true;
+      _error = null;
     });
 
     try {
-      final order = _store.createPreventiveJob(
-        sourceReportId: _sourceId!,
-        task: _task.text,
-        technicianId: _technicianId!,
-        start: DateTime(
-          _date.year,
-          _date.month,
-          _date.day,
-          _startMinute ~/ 60,
-          _startMinute % 60,
-        ),
-        estimatedMinutes: _duration,
-      );
-
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) {
-          return AlertDialog(
-            title: const Text(
-              'Planned job created',
-            ),
-            content: Text(
-              '${order.id} · Preventive maintenance\n'
-                  '${order.preventiveTask!.equipmentId}\n'
-                  '${order.preventiveTask!.location}\n'
-                  'Technician: '
-                  '${_store.technicianById(order.technicianId)!.name}\n'
-                  '${formatDate(_date)} · '
-                  '${_clock(_startMinute)}–'
-                  '${_clock(_startMinute + _duration)}\n'
-                  'Status: Assigned',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(dialogContext);
-                },
-                child: const Text(
-                  'View Schedule',
-                ),
-              ),
-            ],
-          );
-        },
-      );
-
-      if (!mounted) {
-        return;
-      }
-
-      Navigator.of(context).pushReplacement<void, void>(
-        MaterialPageRoute<void>(
-          builder: (_) => ManagementScheduleScreen(
-            initialDate: _date,
-          ),
-        ),
-      );
-    } catch (error, stack) {
-      debugPrint(
-        'Creating planned maintenance failed: '
-            '$error\n$stack',
-      );
+      final staff = await PreventiveService.technicians();
 
       if (mounted) {
-        _message(error);
+        setState(() {
+          _staff = staff;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = _message(error);
+        });
       }
     } finally {
       if (mounted) {
         setState(() {
-          _saving = false;
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _chooseDate() async {
+    final today = _today;
+
+    var initial = _date.isBefore(today) ? today : _date;
+
+    while (initial.weekday > 5) {
+      initial = initial.add(const Duration(days: 1));
+    }
+
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: today,
+      lastDate: today.add(const Duration(days: 365)),
+      selectableDayPredicate: (day) => day.weekday <= 5,
+    );
+
+    if (date != null && mounted) {
+      setState(() {
+        _date = date;
+      });
+    }
+  }
+
+  Future<void> _create() async {
+    if (_busy) return;
+
+    try {
+      if (_pending == null) {
+        final uid = AuthService.current?.id;
+
+        if (uid == null || _sourceId == null || _technicianId == null) {
+          throw StateError('Select equipment and a matching technician.');
+        }
+
+        _pending = PreventiveRequest(
+          userId: uid,
+          sourceReportId: _sourceId!,
+          technicianId: _technicianId!,
+          task: _task.text,
+          minutes: _duration,
+          start: DateTime.utc(
+            _date.year,
+            _date.month,
+            _date.day,
+            _minute ~/ 60,
+            _minute % 60,
+          ).subtract(const Duration(hours: 8)),
+        );
+      }
+    } catch (error) {
+      setState(() {
+        _error = _message(error);
+      });
+      return;
+    }
+
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+
+    try {
+      final row = await PreventiveService.create(_pending!);
+
+      _store.sharedWorkOrders.acceptRows([row]);
+      unawaited(_store.refreshSharedData());
+
+      if (!mounted) return;
+
+      setState(() {
+        _pending = null;
+        _busy = false;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${row['id']} planned maintenance created.')),
+      );
+
+      Navigator.of(context).pushReplacement<void, void>(
+        MaterialPageRoute<void>(
+          builder: (_) => ManagementScheduleScreen(initialDate: _date),
+        ),
+      );
+    } on PostgrestException catch (error) {
+      final code = error.code ?? '';
+
+      if (mounted) {
+        setState(() {
+          _error = error.message;
+
+          if (code.startsWith('PT4') ||
+              code.startsWith('22') ||
+              code == '42501' ||
+              code == '23505' ||
+              code == 'PGRST202') {
+            _pending = null;
+          }
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _error =
+              'Could not confirm this job. Tap Retry Create '
+              'to check the same request.\n'
+              '${_message(error)}';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
         });
       }
     }
@@ -239,69 +233,64 @@ class _PlannedMaintenanceScreenState
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Planned Maintenance'),
-      ),
-      body: ListenableBuilder(
-        listenable: _store,
-        builder: (context, _) {
-          if (AuthService.current?.role != UserRole.management) {
-            return const Center(
-              child: Text('Coordinator access is required.'),
-            );
-          }
-
-          // Latest reported details for each equipment ID.
-          final assets = <String, Report>{};
-
-          for (final report in _store.all) {
-            final id = report.equipmentId.trim().toLowerCase();
-
-            if (id.isNotEmpty) {
-              assets.putIfAbsent(id, () => report);
+    return PopScope(
+      canPop: !_locked,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Planned Maintenance')),
+        body: ListenableBuilder(
+          listenable: _store,
+          builder: (context, _) {
+            if (AuthService.current?.role != UserRole.management) {
+              return const Center(
+                child: Text('Coordinator access is required.'),
+              );
             }
-          }
 
-          final source = _store.byId(_sourceId);
+            final assets = <String, Report>{};
 
-          final technicians = source == null
-              ? <Technician>[]
-              : campusTechnicians.where((technician) {
-            return technician.supports(source.category);
-          }).toList();
+            for (final report in _store.all) {
+              if (report.equipmentId.trim().isNotEmpty) {
+                assets.putIfAbsent(
+                  report.equipmentId.trim().toLowerCase(),
+                  () => report,
+                );
+              }
+            }
 
-          return Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: 850,
-              ),
-              child: Form(
-                key: _form,
+            final source = _store.byId(_sourceId);
+
+            if (source != null) {
+              assets[source.equipmentId.trim().toLowerCase()] = source;
+            }
+
+            final staff = _staff.where((technician) {
+              return source != null && technician.supports(source.category);
+            }).toList();
+
+            return Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 850),
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(
-                    16,
-                    4,
-                    16,
-                    28,
-                  ),
+                  padding: const EdgeInsets.all(16),
                   children: [
-                    const AppCard(
-                      child: Text(
-                        'Schedule an inspection or service '
-                            'before equipment breaks down. '
-                            'Routine preventive jobs use Low priority.',
+                    const Card(
+                      child: Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Text(
+                          'Plan an inspection or service before '
+                          'equipment breaks down. Routine jobs use '
+                          'Low priority. All times are Malaysia time.',
+                        ),
                       ),
                     ),
 
-                    const SectionTitle('Equipment'),
+                    const SizedBox(height: 16),
 
                     DropdownButtonFormField<String>(
                       initialValue: _sourceId,
                       isExpanded: true,
                       decoration: const InputDecoration(
-                        labelText: 'Equipment from reports *',
+                        labelText: 'Equipment *',
                       ),
                       items: [
                         for (final report in assets.values)
@@ -309,210 +298,176 @@ class _PlannedMaintenanceScreenState
                             value: report.id,
                             child: Text(
                               '${report.equipmentId} · '
-                                  '${report.location}',
+                              '${report.location}',
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
                       ],
-                      onChanged: _saving
+                      onChanged: _locked
                           ? null
                           : (value) {
-                        setState(() {
-                          _sourceId = value;
-                          _technicianId = null;
-                        });
-                      },
-                      validator: (value) {
-                        return value == null
-                            ? 'Select equipment.'
-                            : null;
-                      },
+                              setState(() {
+                                _sourceId = value;
+                                _technicianId = null;
+                              });
+                            },
                     ),
 
-                    if (source != null) ...[
-                      const SizedBox(height: 12),
-                      AppCard(
-                        child: Text(
-                          '${source.category}\n'
-                              '${source.location}',
-                        ),
-                      ),
-                    ],
+                    const SizedBox(height: 16),
 
-                    const SectionTitle(
-                      'Maintenance task',
-                    ),
-
-                    TextFormField(
+                    TextField(
                       controller: _task,
-                      readOnly: _saving,
+                      readOnly: _locked,
                       minLines: 3,
                       maxLines: 5,
                       maxLength: 500,
                       decoration: const InputDecoration(
-                        labelText: 'Task *',
-                        hintText:
-                        'Inspect cooling and clean filters.',
+                        labelText: 'Maintenance task *',
+                        hintText: 'Inspect cooling and clean filters.',
                       ),
-                      validator: (value) {
-                        return value?.trim().isNotEmpty == true
-                            ? null
-                            : 'Enter the inspection or servicing task.';
-                      },
                     ),
 
-                    const SectionTitle('Date and time'),
-
                     OutlinedButton.icon(
-                      onPressed: _saving
-                          ? null
-                          : _chooseDate,
-                      icon: const Icon(
-                        Icons.calendar_today_outlined,
+                      onPressed: _locked ? null : _chooseDate,
+                      icon: const Icon(Icons.calendar_today_outlined),
+                      label: Text(
+                        MaterialLocalizations.of(context)
+                            .formatMediumDate(_date),
                       ),
-                      label: Text(formatDate(_date)),
                     ),
 
                     const SizedBox(height: 16),
 
                     DropdownButtonFormField<int>(
                       initialValue: _duration,
-                      decoration: const InputDecoration(
-                        labelText: 'Duration *',
-                      ),
+                      decoration: const InputDecoration(labelText: 'Duration'),
                       items: [
-                        for (var minutes = 15;
-                        minutes <= 240;
-                        minutes += 15)
+                        for (var minutes = 15; minutes <= 240; minutes += 15)
                           DropdownMenuItem<int>(
                             value: minutes,
-                            child: Text(
-                              '$minutes minutes',
-                            ),
+                            child: Text('$minutes minutes'),
                           ),
                       ],
-                      onChanged: _saving
+                      onChanged: _locked
                           ? null
                           : (value) {
-                        if (value == null) {
-                          return;
-                        }
+                              if (value == null) return;
 
-                        setState(() {
-                          _duration = value;
+                              setState(() {
+                                _duration = value;
 
-                          final options = _starts(value);
-
-                          if (!options.contains(
-                            _startMinute,
-                          )) {
-                            _startMinute = options.first;
-                          }
-                        });
-                      },
+                                if (!_starts.contains(_minute)) {
+                                  _minute = _starts.first;
+                                }
+                              });
+                            },
                     ),
 
                     const SizedBox(height: 16),
 
                     DropdownButtonFormField<int>(
-                      key: ValueKey(
-                        'start-$_duration',
-                      ),
-                      initialValue: _startMinute,
+                      key: ValueKey('time-$_duration-$_minute'),
+                      initialValue: _minute,
                       decoration: const InputDecoration(
-                        labelText: 'Start time *',
+                        labelText: 'Start time',
                       ),
                       items: [
-                        for (final time in _starts(_duration))
+                        for (final minute in _starts)
                           DropdownMenuItem<int>(
-                            value: time,
-                            child: Text(
-                              _clock(time),
-                            ),
+                            value: minute,
+                            child: Text(_clock(minute)),
                           ),
                       ],
-                      onChanged: _saving
+                      onChanged: _locked
                           ? null
                           : (value) {
-                        if (value == null) {
-                          return;
-                        }
+                              if (value == null) return;
 
-                        setState(() {
-                          _startMinute = value;
-                        });
-                      },
+                              setState(() {
+                                _minute = value;
+                              });
+                            },
                     ),
-
-                    const SizedBox(height: 8),
 
                     Text(
-                      'Ends at '
-                          '${_clock(_startMinute + _duration)}',
+                      'Ends at ${_clock(_minute + _duration)}. '
+                      'The whole task must fit before lunch or closing.',
                     ),
 
-                    const SectionTitle('Technician'),
+                    const SizedBox(height: 16),
 
-                    DropdownButtonFormField<String>(
-                      key: ValueKey(
-                        'technician-$_sourceId',
-                      ),
-                      initialValue: _technicianId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Technician *',
-                      ),
-                      items: [
-                        for (final technician in technicians)
-                          DropdownMenuItem<String>(
-                            value: technician.id,
-                            child: Text(
-                              '${technician.name} · '
-                                  '${_store.openJobs(technician.id)} '
-                                  'open jobs',
+                    if (_loading)
+                      const Center(child: CircularProgressIndicator())
+                    else
+                      DropdownButtonFormField<String>(
+                        key: ValueKey('tech-$_sourceId'),
+                        initialValue: _technicianId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Technician *',
+                        ),
+                        items: [
+                          for (final technician in staff)
+                            DropdownMenuItem<String>(
+                              value: technician.id,
+                              child: Text(
+                                '${technician.name} · '
+                                '${technician.email}',
+                              ),
                             ),
-                          ),
-                      ],
-                      onChanged: _saving
-                          ? null
-                          : (value) {
-                        setState(() {
-                          _technicianId = value;
-                        });
-                      },
-                      validator: (value) {
-                        return value == null
-                            ? 'Select a technician.'
-                            : null;
-                      },
-                    ),
+                        ],
+                        onChanged: _locked
+                            ? null
+                            : (value) {
+                                setState(() {
+                                  _technicianId = value;
+                                });
+                              },
+                      ),
 
-                    const SizedBox(height: 12),
+                    if (!_loading && _staff.isEmpty)
+                      TextButton(
+                        onPressed: _locked ? null : _loadStaff,
+                        child: const Text('Reload technicians'),
+                      ),
+
+                    const SizedBox(height: 16),
 
                     const Text(
-                      'Technician and equipment booking '
-                          'conflicts are checked when you create the job.',
+                      'Existing technician and equipment bookings '
+                      'are checked when the job is created.',
                     ),
 
-                    const SizedBox(height: 22),
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Text(
+                          _error!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ),
+
+                    const SizedBox(height: 16),
 
                     FilledButton.icon(
-                      onPressed: _saving ? null : _create,
-                      icon: const Icon(
-                        Icons.event_available_outlined,
-                      ),
+                      onPressed: _busy || _loading ? null : _create,
+                      icon: const Icon(Icons.event_available_outlined),
                       label: Text(
-                        _saving
+                        _busy
                             ? 'Creating…'
+                            : _pending != null
+                            ? 'Retry Create'
                             : 'Create Planned Job',
                       ),
                     ),
                   ],
                 ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }

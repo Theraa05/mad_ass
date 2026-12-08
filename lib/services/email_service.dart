@@ -6,8 +6,11 @@ class EmailMessage {
   final String to;
   final String subject;
   final String body;
-  const EmailMessage(
-      {required this.to, required this.subject, required this.body});
+  const EmailMessage({
+    required this.to,
+    required this.subject,
+    required this.body,
+  });
 }
 
 /// MOCK email sender: it only waits a moment and prints the email to the
@@ -20,11 +23,13 @@ class EmailMessage {
 class EmailService {
   static Future<bool> send(EmailMessage message) async {
     await Future.delayed(const Duration(milliseconds: 900));
-    debugPrint('--- EMAIL (mock) ---\n'
-        'To: ${message.to}\n'
-        'Subject: ${message.subject}\n\n'
-        '${message.body}\n'
-        '--------------------');
+    debugPrint(
+      '--- EMAIL (mock) ---\n'
+      'To: ${message.to}\n'
+      'Subject: ${message.subject}\n\n'
+      '${message.body}\n'
+      '--------------------',
+    );
     return true;
   }
 
@@ -34,7 +39,8 @@ class EmailService {
     return EmailMessage(
       to: r.reporterEmail,
       subject: '[MYREPAIR] ${r.id} has been resolved',
-      body: 'Hi $name,\n\n'
+      body:
+          'Hi $name,\n\n'
           'Good news: your report ${r.id} (${r.category} at ${r.location}) '
           'has been marked as resolved.\n\n'
           '${extra.isEmpty ? '' : 'Note from maintenance: $extra\n\n'}'
