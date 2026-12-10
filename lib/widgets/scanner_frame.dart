@@ -2,42 +2,82 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
-/// Camera-style viewfinder placeholder.
-/// TODO: put a real camera preview (e.g. mobile_scanner) inside this box.
+/// QR viewfinder with optional live camera preview.
+/// When [cameraPreview] is omitted, a static illustration is shown.
 class ScannerFrame extends StatelessWidget {
-  const ScannerFrame({super.key});
+  const ScannerFrame({
+    super.key,
+    this.cameraPreview,
+    this.hintText = 'Point the camera at the QR label',
+  });
+
+  final Widget? cameraPreview;
+  final String hintText;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 290,
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: const Color(0xFF0E1A2F),
-        borderRadius: BorderRadius.circular(22),
-      ),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          const Icon(
-            Icons.qr_code_2_rounded,
-            size: 120,
-            color: Color(0x33FFFFFF),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(22),
+      child: SizedBox(
+        height: 290,
+        width: double.infinity,
+        child: ColoredBox(
+          color: const Color(0xFF0E1A2F),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              if (cameraPreview != null)
+                Positioned.fill(child: cameraPreview!)
+              else
+                const Icon(
+                  Icons.qr_code_2_rounded,
+                  size: 120,
+                  color: Color(0x33FFFFFF),
+                ),
+              IgnorePointer(
+                child: SizedBox(
+                  width: 200,
+                  height: 200,
+                  child: CustomPaint(painter: _CornerPainter()),
+                ),
+              ),
+              IgnorePointer(
+                child: Container(
+                  width: 180,
+                  height: 2,
+                  color: TarumtColors.accent,
+                ),
+              ),
+              Positioned(
+                bottom: 16,
+                left: 12,
+                right: 12,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: const Color(0xBB0E1A2F),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 5,
+                        horizontal: 8,
+                      ),
+                      child: Text(
+                        hintText,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-          SizedBox(
-            width: 200,
-            height: 200,
-            child: CustomPaint(painter: _CornerPainter()),
-          ),
-          Container(width: 180, height: 2, color: TarumtColors.accent),
-          const Positioned(
-            bottom: 16,
-            child: Text(
-              'Point the camera at the QR label',
-              style: TextStyle(color: Color(0xCCFFFFFF), fontSize: 12),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -73,13 +113,6 @@ class _CornerPainter extends CustomPainter {
         ..moveTo(0, h - len)
         ..lineTo(0, h)
         ..lineTo(len, h),
-      p,
-    );
-    canvas.drawPath(
-      Path()
-        ..moveTo(w - len, h)
-        ..lineTo(w, h)
-        ..lineTo(w, h - len),
       p,
     );
   }
