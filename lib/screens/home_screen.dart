@@ -1,3 +1,5 @@
+// MYREPAIR_NOTIFICATION_BELL_V1
+import 'notifications_screen.dart';
 // MYREPAIR_CONTRIBUTIONS_V1
 import '../widgets/contribution_points.dart';
 
@@ -11,6 +13,7 @@ import '../theme/app_theme.dart';
 import '../widgets/category_grid.dart';
 import '../widgets/common.dart';
 import '../widgets/report_tile.dart';
+import 'help_faq_screen.dart';
 
 /// Dashboard for students and anyone reporting an issue.
 class HomeScreen extends StatelessWidget {
@@ -36,7 +39,11 @@ class HomeScreen extends StatelessWidget {
                     const Logo(light: true),
                     const Spacer(),
                     IconButton(
-                      onPressed: () {},
+                      onPressed: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const NotificationsScreen(),
+                        ),
+                      ),
                       icon: const Icon(
                         Icons.notifications_none_rounded,
                         color: Colors.white,
@@ -183,7 +190,17 @@ class HomeScreen extends StatelessWidget {
                         },
                       ),
                       const Divider(height: 1),
-                      const MenuRow(Icons.help_outline_rounded, 'Help & FAQ'),
+                      MenuRow(
+                        Icons.help_outline_rounded,
+                        'Help & FAQ',
+                        onTap: () {
+                          Navigator.of(context).push<void>(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const HelpFaqScreen(),
+                            ),
+                          );
+                        },
+                      ),
                     ],
                   ),
                 ),

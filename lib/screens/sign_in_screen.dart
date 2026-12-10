@@ -1,3 +1,5 @@
+// MYREPAIR_RECOVERY_BUTTON_V1
+import 'forgot_password_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
     show AuthException, PostgrestException;
@@ -120,6 +122,48 @@ class _SignInScreenState extends State<SignInScreen> {
     }
   }
 
+  Future<void> _forgotPassword() async {
+    if (_busy) {
+      return;
+    }
+
+    FocusScope.of(context).unfocus();
+
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+
+    try {
+      final email = await Navigator.of(context).push<String>(
+        MaterialPageRoute<String>(
+          builder: (_) => ForgotPasswordScreen(
+            initialEmail: _email.text.trim(),
+          ),
+        ),
+      );
+
+      if (!mounted || email == null) {
+        return;
+      }
+
+      _email.text = email;
+      _password.clear();
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Password changed. Sign in with your new password.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -228,19 +272,8 @@ class _SignInScreenState extends State<SignInScreen> {
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton(
-                    onPressed: _busy
-                        ? null
-                        : () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Contact the coordinator for help '
-                                'resetting your account password.',
-                          ),
-                        ),
-                      );
-                    },
-                    child: const Text('Forgot password?'),
+                    onPressed: _busy ? null : _forgotPassword,
+child: const Text('Forgot password?'),
                   ),
                 ),
                 if (_error != null)
