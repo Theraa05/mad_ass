@@ -5,7 +5,6 @@ import 'package:supabase_flutter/supabase_flutter.dart'
 import '../routes.dart';
 import '../services/auth_service.dart';
 import '../technician_preview.dart';
-import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 
 class SignInScreen extends StatefulWidget {
@@ -36,18 +35,6 @@ class _SignInScreenState extends State<SignInScreen> {
     if (_error != null) {
       setState(() => _error = null);
     }
-  }
-
-  void _fillEmail(String email) {
-    if (_busy) return;
-
-    setState(() {
-      _email.text = email;
-      _password.clear();
-      _error = null;
-    });
-
-    _passwordFocus.requestFocus();
   }
 
   Future<void> _signIn() async {
@@ -88,14 +75,14 @@ class _SignInScreenState extends State<SignInScreen> {
             builder: (_) =>
                 TechnicianPreview(initialTechnicianId: user.technicianId!),
           ),
-          (route) => false,
+              (route) => false,
         );
       } else {
         Navigator.of(context).pushNamedAndRemoveUntil(
           user.role == UserRole.management
               ? AppRoutes.management
               : AppRoutes.home,
-          (route) => false,
+              (route) => false,
         );
       }
     } on AuthException catch (error) {
@@ -108,7 +95,7 @@ class _SignInScreenState extends State<SignInScreen> {
       if (mounted) {
         setState(() {
           _error =
-              'Your account profile could not be loaded. '
+          'Your account profile could not be loaded. '
               'Please try again or contact the coordinator.';
         });
       }
@@ -122,7 +109,7 @@ class _SignInScreenState extends State<SignInScreen> {
       if (mounted) {
         setState(() {
           _error =
-              'Unable to connect. '
+          'Unable to connect. '
               'Check your internet connection and try again.';
         });
       }
@@ -153,9 +140,9 @@ class _SignInScreenState extends State<SignInScreen> {
                       onPressed: _busy
                           ? null
                           : () => Navigator.pushNamed(
-                              context,
-                              AppRoutes.settings,
-                            ),
+                        context,
+                        AppRoutes.settings,
+                      ),
                       icon: const Icon(
                         Icons.settings_outlined,
                         color: Colors.white,
@@ -244,15 +231,15 @@ class _SignInScreenState extends State<SignInScreen> {
                     onPressed: _busy
                         ? null
                         : () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Contact the coordinator for help '
-                                  'resetting your account password.',
-                                ),
-                              ),
-                            );
-                          },
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Contact the coordinator for help '
+                                'resetting your account password.',
+                          ),
+                        ),
+                      );
+                    },
                     child: const Text('Forgot password?'),
                   ),
                 ),
@@ -272,123 +259,21 @@ class _SignInScreenState extends State<SignInScreen> {
                     onPressed: _busy ? null : _signIn,
                     icon: _busy
                         ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
                         : const Icon(Icons.login_rounded),
                     label: Text(_busy ? 'Signing in...' : 'Sign in'),
-                  ),
-                ),
-                const SizedBox(height: 22),
-                const Text(
-                  'Test accounts (tap to fill email)',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: TarumtColors.muted,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                AppCard(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 4,
-                  ),
-                  child: Column(
-                    children: [
-                      _AccountRow(
-                        icon: Icons.person_outline_rounded,
-                        label: 'Student / reporter',
-                        email: 'student@student.tarc.edu.my',
-                        onTap: _busy
-                            ? null
-                            : () => _fillEmail('student@student.tarc.edu.my'),
-                      ),
-                      const Divider(height: 1),
-                      _AccountRow(
-                        icon: Icons.admin_panel_settings_outlined,
-                        label: 'Management',
-                        email: 'management@tarc.edu.my',
-                        onTap: _busy
-                            ? null
-                            : () => _fillEmail('management@tarc.edu.my'),
-                      ),
-                      const Divider(height: 1),
-                      _AccountRow(
-                        icon: Icons.engineering_outlined,
-                        label: 'Technician / Aina',
-                        email: 'aina@tarc.edu.my',
-                        onTap: _busy
-                            ? null
-                            : () => _fillEmail('aina@tarc.edu.my'),
-                      ),
-                    ],
                   ),
                 ),
               ],
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _AccountRow extends StatelessWidget {
-  const _AccountRow({
-    required this.icon,
-    required this.label,
-    required this.email,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final String email;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Row(
-          children: [
-            IconBadge(icon, size: 34),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  Text(
-                    email,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: TarumtColors.muted,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const Icon(
-              Icons.north_west_rounded,
-              size: 14,
-              color: TarumtColors.muted,
-            ),
-          ],
-        ),
       ),
     );
   }
